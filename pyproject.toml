@@ -14,3 +14,6 @@ bibliowatch = 'bibliowatch.cli:main'
 where = ['src']
 [tool.pytest.ini_options]
 testpaths = ['tests']
+
+[tool.pdm.scripts]
+test = 'pytest'
