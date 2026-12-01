@@ -1,16 +1,56 @@
+# BiblioWatch V1 — veille doctorale CFD / PIML
+# Planification externe : vendredi (cron / Task Scheduler).
 logseq_pages: output/pages
 lookback_days: 14
-max_results_per_query: 50
-max_llm_calls_per_run: 150
-max_pdf_mb: 20
+max_results_per_query: 15
+max_llm_calls_per_run: 250
+max_pdf_mb: 30
 max_text_chars: 100000
+
 topics:
-  - id: rag
-    name: RAG et fiabilité
-    question: Quelles méthodes améliorent la fiabilité des systèmes RAG ?
-    queries: [retrieval augmented generation factuality, retrieval augmented generation reliability]
-    sources: [openalex, europe_pmc]
-    inclusion: [Evaluation empirique, Pertinence directe pour la question]
-    exclusion: [Publicité, Hors sujet]
+  - id: piml_cfd_rans_wall
+    name: PIML CFD - Turbulence RANS et paroi
+    enabled: true
+    question: >-
+      Quels apports démontrés de l'apprentissage automatique informé par la
+      physique permettent d'améliorer la prédiction des écoulements turbulents
+      en CFD, notamment les fermetures RANS, les lois de paroi, les conditions
+      aux limites et le maillage proche paroi ? Identifier les pistes de thèse
+      transférables sans cas industriel prédéfini. Distinguer fermeture,
+      modélisation pariétale, maillage et méthodes hybrides. Privilégier les
+      comparaisons avec une CFD conventionnelle correctement maillée et réglée.
+    # OpenAlex est généraliste ; Europe PMC est surtout biomédical.
+    sources: [openalex]
+    queries:
+      - 'physics informed machine learning CFD turbulent flows RANS'
+      - 'machine learning RANS turbulence closure Reynolds stress eddy viscosity'
+      - 'data driven Spalart Allmaras k epsilon k omega SST Reynolds stress model'
+      - 'machine learning turbulent wall functions law of the wall near wall RANS'
+      - 'machine learning wall shear stress skin friction turbulent boundary layer'
+      - 'machine learning CFD wall boundary conditions mesh adaptation y plus'
+      - 'physics informed neural networks neural operators turbulent flow CFD'
+      - 'turbulence modeling sparse DNS LES PIV inverse identification machine learning'
+      - 'RANS machine learning invariance realizability generalization a posteriori'
+      - 'machine learning turbulence closure OpenFOAM solver robustness'
+      - 'machine learning turbulence periodic hills backward facing step separated flow'
+    inclusion:
+      - 'Lien direct avec CFD et ML/PIML, ou benchmark, logiciel ou méthode de référence directement utile à ce sujet.'
+      - 'PINN, neural operators, méthodes hybrides CFD/ML et reconstruction ou identification inverse de turbulence.'
+      - 'Fermetures RANS : contraintes de Reynolds, viscosité turbulente, SA, k-epsilon, k-omega SST, RSM.'
+      - 'Paroi : wall functions, low-Re, intégration à la paroi, y+, tau_w, Cf, profils de vitesse, transition, décollement, recollement, transfert thermique pertinent.'
+      - 'Conditions aux limites pariétales, correction proche paroi, adaptation ou raffinement de maillage.'
+      - 'Données DNS, LES, PIV ou expérimentales, notamment clairsemées.'
+      - 'Invariance, équivariance, réalisabilité, positivité, conservation, incertitude, généralisation hors géométrie ou régime, validation a priori et a posteriori.'
+      - 'Intégration solveur, notamment OpenFOAM, coût de calcul, stabilité et robustesse.'
+      - 'Valoriser canal turbulent, backward-facing step, periodic hills et écoulements séparés.'
+      - 'Valoriser une comparaison explicite avec une référence CFD conventionnelle correctement maillée et paramétrée ; ne pas supposer cette qualité si non documentée.'
+      - 'Privilégier sources primaires et articles évalués par les pairs ; accepter les prépublications pertinentes sans les assimiler à des articles évalués.'
+      - 'Justifier le score à partir du titre et du résumé disponibles ; signaler les informations manquantes et la catégorie fermeture, paroi, maillage ou autre.'
+    exclusion:
+      - 'ML générique sans lien démontré avec la CFD, la turbulence ou une méthode transférable au périmètre.'
+      - 'Prédiction météo, finance, biomédecine ou autres domaines sans apport méthodologique pertinent pour la CFD turbulente.'
+      - 'Optimisation de forme ou surrogate aérodynamique sans apport pertinent pour turbulence, paroi, maillage ou généralisation physique.'
+      - 'Contenu commercial sans contribution technique identifiable.'
+      - 'Ne pas exclure automatiquement une prépublication ou une étude négative pertinente.'
     threshold: 75
     max_selected: 15
