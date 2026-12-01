@@ -1,0 +1,1 @@
+{"version":"0.2.0","configurations":[{"name":"Veille simulation","type":"debugpy","request":"launch","module":"bibliowatch.cli","args":["run","--dry-run"],"cwd":"${workspaceFolder}"},{"name":"Dashboard","type":"debugpy","request":"launch","module":"bibliowatch.cli","args":["dashboard"],"cwd":"${workspaceFolder}"}]}
