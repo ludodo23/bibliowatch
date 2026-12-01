@@ -10,6 +10,11 @@ Modifier config/settings.yaml : thèmes, requêtes, critères, seuil, nombre max
 ## Commandes
 Depuis la racine : `bibliowatch run --dry-run` (appels LLM réels, écrit historique SQLite mais pas Zotero/Logseq), `bibliowatch run`, `bibliowatch dashboard`, `pytest -q`. Option `--root /chemin/projet` si lancé ailleurs. Dashboard sur http://127.0.0.1:8501. Configuration modifiable dans YAML, dashboard en lecture seule. Les synthèses sont par thème et exécution, datées de la semaine ISO.
 
+## Tests et couverture
+Depuis la racine, avec PDM : `pdm sync -G dev`, puis `pdm run test` ou `pdm run coverage`.
+Avec l'environnement virtuel et l'extra `dev` installés : `pytest` ou `pytest --cov=bibliowatch --cov-branch --cov-report=term-missing`.
+Le rapport mesure les lignes et les branches de `bibliowatch` et indique celles qui ne sont pas couvertes. Les tests ne nécessitent ni réseau ni clés d'API.
+
 ## Planification
 Linux : `crontab -e`, ajouter `0 7 * * 1 /bin/sh /chemin/bibliowatch-v1/scripts/run.sh`. Windows : taskschd.msc, déclencheur hebdomadaire lundi 07h, programme powershell.exe, arguments `-NoProfile -File "C:\chemin\bibliowatch-v1\scripts\run.ps1"`. Autoriser le script selon la politique locale. Configurer exécution dès que possible après un démarrage manqué et éviter les chevauchements. Les logs sont dans data/scheduler.log. Le dashboard et Zotero Desktop peuvent être fermés. La machine doit être allumée, le réseau disponible et Ollama démarré si utilisé.
 
