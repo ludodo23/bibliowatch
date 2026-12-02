@@ -66,7 +66,7 @@ class Zotero:
     def attach(self,key,path):
         if self.attachment_mode == 'none': return
         client=self.attachment_client()
-        if any(c['data'].get('contentType')=='application/pdf' and c['data'].get('md5') for c in client.children(key)): return
+        if any(c['data'].get('contentType')=='application/pdf' and (self.attachment_mode == 'remote' or c['data'].get('md5')) for c in client.children(key)): return
         if self.attachment_mode == 'local':
             from pyzotero import LocalAPIKeyRequiredError
             try:
