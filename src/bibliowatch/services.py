@@ -50,7 +50,7 @@ class Zotero:
             return self.z
         if self.local is None:
             from pyzotero import zotero
-            self.local=zotero.Zotero(os.environ['ZOTERO_LIBRARY_ID'],os.getenv('ZOTERO_LIBRARY_TYPE','user'),local=True)
+            self.local=zotero.Zotero(os.environ['ZOTERO_LIBRARY_ID'],os.getenv('ZOTERO_LIBRARY_TYPE','user'),local=True,local_api_key=os.getenv('ZOTERO_LOCAL_API_KEY') or None)
         return self.local
     def collection(self,name):
         for c in self.z.everything(self.z.collections()):
@@ -72,10 +72,7 @@ class Zotero:
             try:
                 result=client.attachment_simple([str(path)],key)
             except LocalAPIKeyRequiredError:
-                authorization=client.authorize_local('BiblioWatch')
-                if not authorization.get('remember'):
-                    raise ZoteroWriteError('Choisir Toujours autoriser pour importer un PDF')
-                result=client.attachment_simple([str(path)],key)
+                raise ZoteroWriteError('Autorisation locale requise : configurer ZOTERO_LOCAL_API_KEY dans .env') from None
         else:
             result=client.attachment_simple([str(path)],key)
         if isinstance(result,dict) and (result.get('failure') or result.get('failed')): raise RuntimeError('Echec upload PDF')
