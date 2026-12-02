@@ -1,7 +1,7 @@
 from pathlib import Path
 from datetime import date,timedelta
 from dataclasses import asdict
-import json,re
+import json,re,traceback
 from filelock import FileLock
 from .core import connect,now,dedup,write_note,bullets
 from .sources import SOURCES
@@ -46,6 +46,9 @@ def run(root,cfg,dry=False):
                         db.execute("UPDATE decisions SET status='done' WHERE run_id=? AND topic=? AND paper_id=?",(rid,t['id'],p.key)); db.commit()
                     except Exception as e:
                         detail = str(e) if isinstance(e,ZoteroWriteError) else type(e).__name__
+                        traceback.print_tb(e.__traceback__)
+                        if isinstance(e, KeyError):
+                            print(f'Missing key: {e!s}', flush=True)
                         errors.append(type(e).__name__); db.execute("UPDATE decisions SET status='error',error=? WHERE run_id=? AND topic=? AND paper_id=?",(detail,rid,t['id'],p.key)); db.commit(); event(f'Article {p.key}: {detail}')
                 if not dry:
                     digest=llm.ask('Synthèse transversale: convergences, divergences, limites, pistes. Utilise uniquement les fiches fournies et leurs identifiants.',notes) if notes else 'Aucun article analysé pour cette exécution.'
