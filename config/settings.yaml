@@ -7,6 +7,12 @@ max_llm_calls_per_run: 30
 max_pdf_mb: 30
 max_text_chars: 12000
 
+zotero:
+  # attachment_mode: local  # facultatif ; sinon valeur de .env
+  pdf_naming:
+    enabled: true
+    template: '{{ firstCreator suffix=" - " }}{{ year suffix=" - " }}{{ title truncate="100" }}'
+
 topics:
   - id: piml_cfd_rans_wall
     name: PIML CFD - Turbulence RANS et paroi
