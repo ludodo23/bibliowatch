@@ -1,11 +1,10 @@
 # BiblioWatch V1 — veille doctorale CFD / PIML
 # Planification externe : vendredi (cron / Task Scheduler).
 logseq_pages: output/pages
-lookback_days: 14
-max_results_per_query: 15
-max_llm_calls_per_run: 250
-max_pdf_mb: 30
-max_text_chars: 100000
+lookback_days: 30
+max_results_per_query: 2
+max_llm_calls_per_run: 30
+max_text_chars: 12000
 
 topics:
   - id: piml_cfd_rans_wall
