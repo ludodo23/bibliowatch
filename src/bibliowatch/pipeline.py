@@ -14,7 +14,19 @@ def run(root,cfg,dry=False):
         rid=db.execute('INSERT INTO runs(started,status) VALUES (?,?)',(now(),'running')).lastrowid; db.commit(); errors=[]
         def event(msg):
             db.execute('INSERT INTO events VALUES (?,?,?)',(rid,now(),msg)); db.commit(); print(msg,flush=True)
+        def attach_cached(paper_id,key,path):
+            try:
+                zot.attach(key,path)
+                db.execute('INSERT OR REPLACE INTO pdf_imports VALUES (?,?)',(paper_id,key)); db.commit()
+            except Exception as e:
+                errors.append(type(e).__name__)
+                event(f'PDF {paper_id}: import en attente ({type(e).__name__}); fichier conservé localement')
         try:
+            if not dry and getattr(zot,'attachment_mode',None) == 'local':
+                db.execute('CREATE TABLE IF NOT EXISTS pdf_imports (paper_id TEXT PRIMARY KEY, zotero_key TEXT NOT NULL)'); db.commit()
+                for row in db.execute('SELECT p.id,p.zotero_key FROM papers p LEFT JOIN pdf_imports a ON a.paper_id=p.id AND a.zotero_key=p.zotero_key WHERE p.zotero_key IS NOT NULL AND a.paper_id IS NULL').fetchall():
+                    path=data/'pdf'/(row['id']+'.pdf')
+                    if path.is_file(): attach_cached(row['id'],row['zotero_key'],path)
             for t in cfg['topics']:
                 if not t.get('enabled',True): continue
                 candidates=[]; start=(date.today()-timedelta(days=cfg['lookback_days'])).isoformat()
@@ -35,7 +47,9 @@ def run(root,cfg,dry=False):
                         collection=zot.collection('BiblioWatch - '+t['name']); key=zot.import_paper(p,collection)
                         db.execute('UPDATE papers SET zotero_key=? WHERE id=?',(key,p.key)); db.commit()
                         path,text,basis=fetch_pdf(p,data/'pdf',cfg['max_pdf_mb'],cfg['max_text_chars'])
-                        if path:
+                        if path and getattr(zot,'attachment_mode',None) == 'local':
+                            attach_cached(p.key,key,path)
+                        elif path:
                             try: zot.attach(key,path)
                             except Exception as e: errors.append(type(e).__name__); event(f'PDF {p.key}: upload échoué ({type(e).__name__}); fichier conservé localement'); traceback.print_tb(e.__traceback__)
                         old=db.execute('SELECT analysis,basis FROM papers WHERE id=?',(p.key,)).fetchone()
