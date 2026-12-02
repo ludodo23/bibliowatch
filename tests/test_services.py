@@ -64,6 +64,7 @@ def zotero_service(monkeypatch):
     monkeypatch.setenv('ZOTERO_LIBRARY_ID', 'test-library')
     monkeypatch.setenv('ZOTERO_API_KEY', 'test-key')
     monkeypatch.setenv('ZOTERO_ATTACHMENT_MODE', 'remote')
+    monkeypatch.setenv('ZOTERO_PDF_NAMING', 'original')
     return services.Zotero(), client
 
 
@@ -249,3 +250,35 @@ def test_local_connection_failure(zotero_service, tmp_path):
     with pytest.raises(ConnectionError):
         service.attach('ITEM', tmp_path / 'article.pdf')
     local.upload_attachments.assert_not_called()
+
+
+def test_bibliographic_pdf_name():
+    data = {'creators': [{'creatorType': 'author', 'lastName': 'Dupont'},
+                         {'creatorType': 'author', 'lastName': 'Martin'}],
+            'date': '2026-03-01', 'title': 'CFD: ' + 'x'*120}
+    assert services.bibliographic_pdf_name(data) == 'Dupont et al. - 2026 - CFD_ ' + 'x'*95 + '.pdf'
+    assert services.bibliographic_pdf_name({}) == 'article.pdf'
+    assert services.bibliographic_pdf_name({'title': 'CON'}) == '_CON.pdf'
+
+
+def test_local_bibliographic_upload(zotero_service, tmp_path, monkeypatch):
+    service, remote = zotero_service
+    service.attachment_mode = 'local'
+    service.local = local = Mock()
+    monkeypatch.setenv('ZOTERO_PDF_NAMING', 'bibliographic')
+    local.children.return_value = []
+    local.item.return_value = {'data': {'title': 'CFD', 'date': '2026'}}
+    path = tmp_path / 'cache.pdf'
+    path.write_bytes(b'%PDF-test')
+    from pathlib import Path
+    def upload(attachments, parentid):
+        renamed = Path(attachments[0]['filename'])
+        assert renamed.name == '2026 - CFD.pdf'
+        assert renamed.read_bytes() == path.read_bytes()
+        assert attachments[0]['title'] == 'PDF'
+        assert parentid == 'ITEM'
+        return {}
+    local.upload_attachments.side_effect = upload
+    service.attach('ITEM', path)
+    assert path.is_file()
+    assert not Path(local.upload_attachments.call_args.args[0][0]['filename']).exists()
