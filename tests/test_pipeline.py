@@ -108,3 +108,37 @@ def test_pipeline_continues_after_failure(
         if failure == 'source':
             events = [row['message'] for row in db.execute('SELECT message FROM events')]
             assert 'unavailable: échec RuntimeError' in events
+
+
+def test_local_pdf_retry_without_rediscovery(tmp_path, monkeypatch, pipeline_config, fake_services):
+    llm, zotero = fake_services
+    zotero.attachment_mode = 'local'
+    paper = Paper('Article PDF')
+    papers = [paper]
+    llm.score.return_value = (90, 'Pertinent')
+    monkeypatch.setitem(pipeline.SOURCES, 'fake', lambda *args: papers)
+    def cached_pdf(p, directory, *args):
+        path = directory / (p.key + '.pdf')
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b'%PDF-test')
+        return path, 'Texte', 'texte intégral'
+    monkeypatch.setattr(pipeline, 'fetch_pdf', cached_pdf)
+    zotero.attach.side_effect = ConnectionError('Zotero fermé')
+    assert pipeline.run(tmp_path, pipeline_config) == 'partial'
+    with closing(connect(tmp_path / 'data/watch.db')) as db:
+        assert db.execute('SELECT count(*) FROM pdf_imports').fetchone()[0] == 0
+        assert db.execute('SELECT status FROM decisions').fetchone()[0] == 'done'
+    path = tmp_path / 'data/pdf' / (paper.key + '.pdf')
+    assert path.is_file()
+    papers.clear()
+    zotero.attach.reset_mock()
+    zotero.attach.side_effect = None
+    assert pipeline.run(tmp_path, pipeline_config, dry=True) == 'dry-run'
+    zotero.attach.assert_not_called()
+    assert pipeline.run(tmp_path, pipeline_config) == 'success'
+    zotero.attach.assert_called_once_with('KEY', path)
+    with closing(connect(tmp_path / 'data/watch.db')) as db:
+        assert tuple(db.execute('SELECT paper_id,zotero_key FROM pdf_imports').fetchone()) == (paper.key, 'KEY')
+    zotero.attach.reset_mock()
+    assert pipeline.run(tmp_path, pipeline_config) == 'success'
+    zotero.attach.assert_not_called()
