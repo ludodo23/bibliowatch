@@ -37,7 +37,7 @@ def run(root,cfg,dry=False):
                         path,text,basis=fetch_pdf(p,data/'pdf',cfg['max_pdf_mb'],cfg['max_text_chars'])
                         if path:
                             try: zot.attach(key,path)
-                            except Exception as e: errors.append(type(e).__name__); event(f'PDF {p.key}: upload échoué')
+                            except Exception as e: errors.append(type(e).__name__); event(f'PDF {p.key}: upload échoué ({type(e).__name__}); fichier conservé localement'); traceback.print_tb(e.__traceback__)
                         old=db.execute('SELECT analysis,basis FROM papers WHERE id=?',(p.key,)).fetchone()
                         analysis=old['analysis'] if old['analysis'] and old['basis']==basis else llm.ask('Rédige une fiche: objectif, méthode, résultats, limites, niveau de preuve. Cite les pages uniquement si présentes. Signale les informations absentes.',{'title':p.title,'basis':basis,'text':text})
                         db.execute('UPDATE papers SET analysis=?,basis=? WHERE id=?',(analysis,basis,p.key)); db.commit()
