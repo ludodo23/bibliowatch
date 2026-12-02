@@ -11,6 +11,7 @@ def run(root,cfg,dry=False):
     root=Path(root); data=root/'data'; data.mkdir(exist_ok=True)
     with FileLock(str(data/'run.lock'),timeout=0):
         db=connect(data/'watch.db'); llm=LLM(cfg['max_llm_calls_per_run']); zot=None if dry else Zotero()
+        if not dry and 'zotero' in cfg: zot.configure(cfg['zotero'])
         rid=db.execute('INSERT INTO runs(started,status) VALUES (?,?)',(now(),'running')).lastrowid; db.commit(); errors=[]
         def event(msg):
             db.execute('INSERT INTO events VALUES (?,?,?)',(rid,now(),msg)); db.commit(); print(msg,flush=True)
