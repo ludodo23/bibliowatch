@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock
 
-import fitz
+import pymupdf as fitz
 import openai
 import pytest
 from pyzotero import zotero
@@ -63,6 +63,7 @@ def zotero_service(monkeypatch):
     monkeypatch.setattr(zotero, 'Zotero', Mock(return_value=client))
     monkeypatch.setenv('ZOTERO_LIBRARY_ID', 'test-library')
     monkeypatch.setenv('ZOTERO_API_KEY', 'test-key')
+    monkeypatch.setenv('ZOTERO_ATTACHMENT_MODE', 'remote')
     return services.Zotero(), client
 
 
@@ -200,3 +201,51 @@ def test_fetch_pdf_falls_back_to_abstract(monkeypatch, tmp_path, pdf_paper, kind
     else:
         assert result == (None, pdf_paper.abstract, 'abstract (PDF indisponible: ValueError)')
         assert not path.exists()
+
+@pytest.mark.parametrize('existing_md5', [None, 'abc123'])
+def test_local_pdf_upload(zotero_service, tmp_path, existing_md5):
+    service, remote = zotero_service
+    service.attachment_mode = 'local'
+    service.local = local = Mock()
+    local.children.return_value = [{'data': {'contentType': 'application/pdf', 'md5': existing_md5}}]
+    local.upload_attachments.return_value = {}
+    path = tmp_path / 'article.pdf'
+    path.write_bytes(b'%PDF-test')
+    service.attach('ITEM', path)
+    remote.attachment_simple.assert_not_called()
+    local.attachment_simple.assert_not_called()
+    if existing_md5:
+        local.upload_attachments.assert_not_called()
+    else:
+        local.upload_attachments.assert_called_once()
+        args, kwargs = local.upload_attachments.call_args
+        assert kwargs['parentid'] == 'ITEM'
+        assert args[0][0]['filename'] == str(path.resolve())
+        assert args[0][0]['linkMode'] == 'imported_file'
+
+
+def test_disabled_pdf_upload(zotero_service, tmp_path):
+    service, client = zotero_service
+    service.attachment_mode = 'none'
+    service.attach('ITEM', tmp_path / 'article.pdf')
+    client.children.assert_not_called()
+    client.attachment_simple.assert_not_called()
+
+
+def test_local_client_uses_persistent_key(zotero_service, monkeypatch):
+    service, client = zotero_service
+    service.attachment_mode = 'local'
+    monkeypatch.setenv('ZOTERO_LOCAL_API_KEY', 'local-test-key')
+    service.attachment_client()
+    assert zotero.Zotero.call_args.kwargs['local'] is True
+    assert zotero.Zotero.call_args.kwargs['local_api_key'] == 'local-test-key'
+
+
+def test_local_connection_failure(zotero_service, tmp_path):
+    service, client = zotero_service
+    service.attachment_mode = 'local'
+    service.local = local = Mock()
+    local.children.side_effect = ConnectionError('Zotero fermé')
+    with pytest.raises(ConnectionError):
+        service.attach('ITEM', tmp_path / 'article.pdf')
+    local.upload_attachments.assert_not_called()
