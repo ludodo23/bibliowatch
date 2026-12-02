@@ -70,7 +70,13 @@ class Zotero:
         if self.attachment_mode == 'local':
             from pyzotero import LocalAPIKeyRequiredError
             try:
-                result=client.attachment_simple([str(path)],key)
+                attachment = {
+                    'itemType': 'attachment', 'linkMode': 'imported_file',
+                    'title': Path(path).name, 'filename': str(Path(path).resolve()),
+                    'contentType': 'application/pdf', 'charset': '', 'note': '',
+                    'tags': [], 'relations': {},
+                }
+                result=client.upload_attachments([attachment],parentid=key)
             except LocalAPIKeyRequiredError:
                 raise ZoteroWriteError('Autorisation locale requise : configurer ZOTERO_LOCAL_API_KEY dans .env') from None
         else:
