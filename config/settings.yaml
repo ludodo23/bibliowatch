@@ -4,6 +4,7 @@ logseq_pages: output/pages
 lookback_days: 30
 max_results_per_query: 2
 max_llm_calls_per_run: 30
+max_pdf_mb: 30
 max_text_chars: 12000
 
 topics:
