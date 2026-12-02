@@ -18,6 +18,23 @@ class LLM:
         if type(score) is not int or not 0<=score<=100: raise ValueError('Score invalide')
         return score,str(obj['reason'])
 
+class ZoteroWriteError(RuntimeError):
+    pass
+
+def zotero_created_key(response):
+    for status in ('successful', 'unchanged'):
+        entry = response.get(status, {}).get('0')
+        if isinstance(entry, dict) and entry.get('key'):
+            return entry['key']
+        if isinstance(entry, str) and entry:
+            return entry
+    failure = response.get('failed', {}).get('0', {})
+    if isinstance(failure, dict):
+        code = failure.get('code', 'unknown')
+        message = str(failure.get('message', 'No item key returned'))
+        raise ZoteroWriteError(f'Zotero write failed ({code}): {message[:500]}')
+    raise ZoteroWriteError('Zotero write returned no item key')
+
 class Zotero:
     def __init__(self):
         from pyzotero import zotero
@@ -26,14 +43,14 @@ class Zotero:
     def collection(self,name):
         for c in self.z.everything(self.z.collections()):
             if c['data']['name']==name and not c['data'].get('parentCollection'): return c['key']
-        r=self.z.create_collections([{'name':name}]); return r['successful']['0']['key']
+        r=self.z.create_collections([{'name':name}]); return zotero_created_key(r)
     def import_paper(self,p,collection):
         for item in self.items:
             d=item['data']
             if (p.doi and normalize_doi(d.get('DOI'))==normalize_doi(p.doi)) or (d.get('title','').casefold().strip()==p.title.casefold().strip() and (not p.doi or not d.get('DOI'))):
                 if collection not in d.get('collections',[]): self.z.addto_collection(collection,item)
                 return item['key']
-        d=self.z.item_template('journalArticle'); d.update(title=p.title,DOI=p.doi,abstractNote=p.abstract,date=p.date,publicationTitle=p.journal,url=p.url,collections=[collection],tags=[{'tag':'bibliowatch'}],creators=[{'creatorType':'author','name':a} for a in p.authors or [] if a]); r=self.z.create_items([d]); key=r['successful']['0']['key']; self.items.append(self.z.item(key)); return key
+        d=self.z.item_template('journalArticle'); d.update(title=p.title,DOI=p.doi,abstractNote=p.abstract,date=p.date,publicationTitle=p.journal,url=p.url,collections=[collection],tags=[{'tag':'bibliowatch'}],creators=[{'creatorType':'author','name':a} for a in p.authors or [] if a]); r=self.z.create_items([d]); key=zotero_created_key(r); self.items.append(self.z.item(key)); return key
     def attach(self,key,path):
         if any(c['data'].get('contentType')=='application/pdf' for c in self.z.children(key)): return
         result=self.z.attachment_simple([str(path)],key)

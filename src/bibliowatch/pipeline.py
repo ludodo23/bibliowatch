@@ -1,11 +1,11 @@
 from pathlib import Path
 from datetime import date,timedelta
 from dataclasses import asdict
-import json,re
+import json,re,traceback
 from filelock import FileLock
 from .core import connect,now,dedup,write_note,bullets
 from .sources import SOURCES
-from .services import LLM,Zotero,fetch_pdf
+from .services import LLM,Zotero,fetch_pdf,ZoteroWriteError
 
 def run(root,cfg,dry=False):
     root=Path(root); data=root/'data'; data.mkdir(exist_ok=True)
@@ -45,7 +45,11 @@ def run(root,cfg,dry=False):
                         notes.append({'id':name,'title':p.title,'doi':p.doi,'analysis':analysis,'basis':basis,'score':score})
                         db.execute("UPDATE decisions SET status='done' WHERE run_id=? AND topic=? AND paper_id=?",(rid,t['id'],p.key)); db.commit()
                     except Exception as e:
-                        errors.append(type(e).__name__); db.execute("UPDATE decisions SET status='error',error=? WHERE run_id=? AND topic=? AND paper_id=?",(type(e).__name__,rid,t['id'],p.key)); db.commit(); event(f'Article {p.key}: {type(e).__name__}')
+                        detail = str(e) if isinstance(e,ZoteroWriteError) else type(e).__name__
+                        traceback.print_tb(e.__traceback__)
+                        if isinstance(e, KeyError):
+                            print(f'Missing key: {e!s}', flush=True)
+                        errors.append(type(e).__name__); db.execute("UPDATE decisions SET status='error',error=? WHERE run_id=? AND topic=? AND paper_id=?",(detail,rid,t['id'],p.key)); db.commit(); event(f'Article {p.key}: {detail}')
                 if not dry:
                     digest=llm.ask('Synthèse transversale: convergences, divergences, limites, pistes. Utilise uniquement les fiches fournies et leurs identifiants.',notes) if notes else 'Aucun article analysé pour cette exécution.'
                     week=date.today().isocalendar(); name=f"BW {week.year}-W{week.week:02d} {t['id']} run-{rid}"
