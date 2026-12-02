@@ -40,6 +40,18 @@ class Zotero:
         from pyzotero import zotero
         self.z=zotero.Zotero(os.environ['ZOTERO_LIBRARY_ID'],os.getenv('ZOTERO_LIBRARY_TYPE','user'),os.environ['ZOTERO_API_KEY'])
         self.items=self.z.everything(self.z.top())
+        self.attachment_mode=os.getenv('ZOTERO_ATTACHMENT_MODE','remote')
+        if self.attachment_mode not in ('remote','local','none'):
+            raise ValueError('ZOTERO_ATTACHMENT_MODE invalide')
+        self.local=None
+
+    def attachment_client(self):
+        if self.attachment_mode == 'remote':
+            return self.z
+        if self.local is None:
+            from pyzotero import zotero
+            self.local=zotero.Zotero(os.environ['ZOTERO_LIBRARY_ID'],os.getenv('ZOTERO_LIBRARY_TYPE','user'),local=True)
+        return self.local
     def collection(self,name):
         for c in self.z.everything(self.z.collections()):
             if c['data']['name']==name and not c['data'].get('parentCollection'): return c['key']
@@ -52,13 +64,25 @@ class Zotero:
                 return item['key']
         d=self.z.item_template('journalArticle'); d.update(title=p.title,DOI=p.doi,abstractNote=p.abstract,date=p.date,publicationTitle=p.journal,url=p.url,collections=[collection],tags=[{'tag':'bibliowatch'}],creators=[{'creatorType':'author','name':a} for a in p.authors or [] if a]); r=self.z.create_items([d]); key=zotero_created_key(r); self.items.append(self.z.item(key)); return key
     def attach(self,key,path):
-        if any(c['data'].get('contentType')=='application/pdf' for c in self.z.children(key)): return
-        result=self.z.attachment_simple([str(path)],key)
+        if self.attachment_mode == 'none': return
+        client=self.attachment_client()
+        if any(c['data'].get('contentType')=='application/pdf' and c['data'].get('md5') for c in client.children(key)): return
+        if self.attachment_mode == 'local':
+            from pyzotero import LocalAPIKeyRequiredError
+            try:
+                result=client.attachment_simple([str(path)],key)
+            except LocalAPIKeyRequiredError:
+                authorization=client.authorize_local('BiblioWatch')
+                if not authorization.get('remember'):
+                    raise ZoteroWriteError('Choisir Toujours autoriser pour importer un PDF')
+                result=client.attachment_simple([str(path)],key)
+        else:
+            result=client.attachment_simple([str(path)],key)
         if isinstance(result,dict) and (result.get('failure') or result.get('failed')): raise RuntimeError('Echec upload PDF')
 
 def fetch_pdf(p,directory,max_mb,max_chars):
     if not p.pdf or not p.pdf.startswith('https://'): return None,p.abstract,'abstract'
-    import fitz
+    import pymupdf as fitz
     path=Path(directory)/(p.key+'.pdf'); path.parent.mkdir(parents=True,exist_ok=True)
     try:
         if not path.exists():
