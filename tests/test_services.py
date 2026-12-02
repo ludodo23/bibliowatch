@@ -64,8 +64,9 @@ def zotero_service(monkeypatch):
     monkeypatch.setenv('ZOTERO_LIBRARY_ID', 'test-library')
     monkeypatch.setenv('ZOTERO_API_KEY', 'test-key')
     monkeypatch.setenv('ZOTERO_ATTACHMENT_MODE', 'remote')
-    monkeypatch.setenv('ZOTERO_PDF_NAMING', 'original')
-    return services.Zotero(), client
+    service = services.Zotero()
+    service.configure({'pdf_naming': {'enabled': False}})
+    return service, client
 
 
 @pytest.mark.parametrize('paper, item_data, collections', [
@@ -265,7 +266,7 @@ def test_local_bibliographic_upload(zotero_service, tmp_path, monkeypatch):
     service, remote = zotero_service
     service.attachment_mode = 'local'
     service.local = local = Mock()
-    monkeypatch.setenv('ZOTERO_PDF_NAMING', 'bibliographic')
+    service.configure({'pdf_naming': {'enabled': True}})
     local.children.return_value = []
     local.item.return_value = {'data': {'title': 'CFD', 'date': '2026'}}
     path = tmp_path / 'cache.pdf'
