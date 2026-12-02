@@ -1,6 +1,7 @@
 import os,json,requests,tempfile,re,shutil
 from pathlib import Path
 from .core import normalize_doi
+from .naming import DEFAULT_TEMPLATE, render_filename, naming_settings
 
 class LLM:
     def __init__(self,limit):
@@ -36,19 +37,7 @@ def zotero_created_key(response):
     raise ZoteroWriteError('Zotero write returned no item key')
 
 def bibliographic_pdf_name(data):
-    creators = data.get('creators') or []
-    authors = [c for c in creators if c.get('creatorType') == 'author'] or creators
-    creator = (authors[0].get('lastName') or authors[0].get('name') or '') if authors else ''
-    if creator and len(authors) > 1:
-        creator += ' et al.'
-    year = re.search(r'\b\d{4}\b', data.get('date') or '')
-    parts = [creator, year.group() if year else '', (data.get('title') or '')[:100]]
-    name = ' - '.join(p.strip() for p in parts if p.strip())
-    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '_', name).strip(' .')
-    name = name[:180].rstrip(' .')
-    if re.fullmatch(r'(?i:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])', name.split('.')[0]):
-        name = '_' + name
-    return (name or 'article') + '.pdf'
+    return render_filename(DEFAULT_TEMPLATE, data)
 
 
 class Zotero:
@@ -60,6 +49,15 @@ class Zotero:
         if self.attachment_mode not in ('remote','local','none'):
             raise ValueError('ZOTERO_ATTACHMENT_MODE invalide')
         self.local=None
+        self.naming_enabled=True
+        self.naming_template=DEFAULT_TEMPLATE
+
+    def configure(self, config):
+        self.naming_enabled, self.naming_template = naming_settings(config)
+        mode = config.get('attachment_mode', self.attachment_mode)
+        if mode not in ('remote','local','none'):
+            raise ValueError('Mode Zotero invalide')
+        self.attachment_mode = mode
 
     def attachment_client(self):
         if self.attachment_mode == 'remote':
@@ -92,18 +90,15 @@ class Zotero:
                     'contentType': 'application/pdf', 'charset': '', 'note': '',
                     'tags': [], 'relations': {},
                 }
-                naming = os.getenv('ZOTERO_PDF_NAMING','bibliographic')
-                if naming == 'original':
+                if not self.naming_enabled:
                     result=client.upload_attachments([attachment],parentid=key)
-                elif naming == 'bibliographic':
-                    filename = bibliographic_pdf_name(client.item(key)['data'])
+                else:
+                    filename = render_filename(self.naming_template, client.item(key)['data'])
                     with tempfile.TemporaryDirectory() as directory:
                         renamed = Path(directory)/filename
                         shutil.copyfile(path, renamed)
                         attachment.update(title='PDF', filename=str(renamed))
                         result=client.upload_attachments([attachment],parentid=key)
-                else:
-                    raise ValueError('ZOTERO_PDF_NAMING invalide')
             except LocalAPIKeyRequiredError:
                 raise ZoteroWriteError('Autorisation locale requise : configurer ZOTERO_LOCAL_API_KEY dans .env') from None
         else:
