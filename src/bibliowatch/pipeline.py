@@ -14,12 +14,21 @@ def run(root,cfg,dry=False):
         rid=db.execute('INSERT INTO runs(started,status) VALUES (?,?)',(now(),'running')).lastrowid; db.commit(); errors=[]
         def event(msg):
             db.execute('INSERT INTO events VALUES (?,?,?)',(rid,now(),msg)); db.commit(); print(msg,flush=True)
+        attempted_pdfs=set()
+        local_unavailable=False
         def attach_cached(paper_id,key,path):
+            nonlocal local_unavailable
+            if (paper_id,key) in attempted_pdfs: return
+            attempted_pdfs.add((paper_id,key))
+            if local_unavailable:
+                event(f'PDF {paper_id}: import en attente (Zotero indisponible)'); return
             try:
                 zot.attach(key,path)
                 db.execute('INSERT OR REPLACE INTO pdf_imports VALUES (?,?)',(paper_id,key)); db.commit()
             except Exception as e:
                 errors.append(type(e).__name__)
+                if isinstance(e, ConnectionError) or type(e).__name__ == 'ConnectError':
+                    local_unavailable=True
                 event(f'PDF {paper_id}: import en attente ({type(e).__name__}); fichier conservé localement')
         try:
             if not dry and getattr(zot,'attachment_mode',None) == 'local':
@@ -29,11 +38,13 @@ def run(root,cfg,dry=False):
                     if path.is_file(): attach_cached(row['id'],row['zotero_key'],path)
             for t in cfg['topics']:
                 if not t.get('enabled',True): continue
+                event(f'{t["id"]}: recherche bibliographique')
                 candidates=[]; start=(date.today()-timedelta(days=cfg['lookback_days'])).isoformat()
                 for source in t['sources']:
                     for query in t['queries']:
                         try: candidates.extend(SOURCES[source](query,start,cfg['max_results_per_query']))
                         except Exception as e: errors.append(type(e).__name__); event(f'{source}: échec {type(e).__name__}')
+                event(f'{t["id"]}: évaluation de la pertinence')
                 ranked=[]
                 for p in dedup(p for p in candidates if p.title):
                     db.execute('INSERT OR IGNORE INTO papers(id,payload) VALUES (?,?)',(p.key,json.dumps(asdict(p),ensure_ascii=False)))
@@ -42,6 +53,7 @@ def run(root,cfg,dry=False):
                     db.execute('INSERT INTO decisions VALUES (?,?,?,?,?,?,?)',(rid,t['id'],p.key,score,reason,status,'')); db.commit()
                 selected=sorted(ranked,key=lambda x:x[0],reverse=True)[:t['max_selected']]; notes=[]
                 for score,p,reason in selected:
+                    event(f'{t["id"]}: traitement {p.key}')
                     try:
                         if dry: continue
                         collection=zot.collection('BiblioWatch - '+t['name']); key=zot.import_paper(p,collection)
@@ -70,6 +82,7 @@ def run(root,cfg,dry=False):
                     path=write_note(root/cfg['logseq_pages'],name,f'- Thème: {t["name"]}\n- Articles analysés: {len(notes)}\n'+bullets(digest)+'\n'+''.join(f'- [[{n["id"]}]] — {n["title"]}\n' for n in notes)); db.execute('INSERT INTO digests VALUES (?,?,?)',(rid,t['id'],str(path))); db.commit()
                 event(f'{t["id"]}: {len(candidates)} résultats, {len(selected)} sélectionnés, {len(notes)} analysés')
             status='partial' if errors else ('dry-run' if dry else 'success')
+        except KeyboardInterrupt: status='interrupted'; raise
         except Exception as e: status='failed'; errors.append(type(e).__name__); raise
         finally:
             db.execute('UPDATE runs SET ended=?,status=?,error=? WHERE id=?',(now(),status,', '.join(errors),rid)); db.commit(); db.close()
