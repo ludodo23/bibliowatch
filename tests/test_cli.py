@@ -12,7 +12,13 @@ from bibliowatch import cli
 def cli_root(tmp_path, monkeypatch):
     config = tmp_path / 'config'
     config.mkdir()
-    (config / 'settings.yaml').write_text('lookback_days: 14\n', encoding='utf-8')
+    (config / 'settings.yaml').write_text(
+        'logseq_pages: pages\nlookback_days: 14\nmax_results_per_query: 2\n'
+        'max_llm_calls_per_run: 10\nmax_pdf_mb: 5\nmax_text_chars: 1000\n'
+        'topics:\n  - id: test\n    name: Test\n    question: Question ?\n'
+        '    sources: [openalex]\n    queries: [CFD]\n'
+        '    threshold: 70\n    max_selected: 2\n', encoding='utf-8'
+    )
     monkeypatch.setattr(cli, 'load_dotenv', Mock())
     return tmp_path
 
@@ -31,7 +37,9 @@ def test_cli_run_passes_config_and_returns_exit_code(
 
     assert cli.main() == expected_code
 
-    run.assert_called_once_with(cli_root, {'lookback_days': 14}, '--dry-run' in flags)
+    assert run.call_args.args[0] == cli_root
+    assert run.call_args.args[1]['lookback_days'] == 14
+    assert run.call_args.args[2] == ('--dry-run' in flags)
     cli.load_dotenv.assert_called_once_with(cli_root / '.env')
 
 
@@ -60,5 +68,6 @@ def test_cli_resume_only_pending_digests(cli_root, monkeypatch, status, expected
 
     assert cli.main() == expected_code
 
-    resume.assert_called_once_with(cli_root, {'lookback_days': 14})
+    assert resume.call_args.args[0] == cli_root
+    assert resume.call_args.args[1]['lookback_days'] == 14
     run.assert_not_called()
