@@ -37,7 +37,7 @@ jobs:
       - name: Vérifier la cohérence du lockfile
         run: pdm lock --check
       - name: Installer les dépendances verrouillées
-        run: pdm sync -G dev --frozen-lockfile
+        run: pdm sync -G dev
       - name: Tests unitaires
         run: pdm run test
       - name: Couverture (lignes et branches)
