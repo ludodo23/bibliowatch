@@ -45,7 +45,7 @@ Variables : firstCreator, year, title, journal, doi ; options : prefix, suffix, 
 
 La CI GitHub Actions `.github/workflows/tests.yml` vérifie automatiquement les Pull Requests vers `main`, les commits fusionnés sur `main`, et les déclenchements manuels. Elle utilise Python **3.11** sur **Ubuntu** et **Windows**.
 
-Chaque environnement vérifie `pdm.lock` avec `pdm lock --check`, installe les dépendances de développement avec `pdm sync -G dev --frozen-lockfile`, puis exécute `pdm run test` et `pdm run coverage`. Ces tests sont simulés : **aucune clé LLM ou Zotero n'est nécessaire**.
+Chaque environnement vérifie `pdm.lock` avec `pdm lock --check`, installe les dépendances de développement avec `pdm sync -G dev`, puis exécute `pdm run test` et `pdm run coverage`. Ces tests sont simulés : **aucune clé LLM ou Zotero n'est nécessaire**.
 
 Avant une fusion, vérifier que les deux jobs `Python 3.11 / ubuntu-latest` et `Python 3.11 / windows-latest` sont verts. Pour les rendre obligatoires : GitHub → Settings → Rules / Branch protection → règle sur `main` → `Require status checks to pass before merging`, sélectionner les deux jobs après leur première exécution. Le workflow de documentation est distinct : il construit le site MkDocs, sans lancer les tests Python.
 
