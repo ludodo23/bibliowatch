@@ -1,6 +1,7 @@
-import os,json,requests,tempfile
+import os,json,requests,tempfile,re,shutil
 from pathlib import Path
 from .core import normalize_doi
+from .naming import DEFAULT_TEMPLATE, render_filename, naming_settings
 
 class LLM:
     def __init__(self,limit):
@@ -35,11 +36,36 @@ def zotero_created_key(response):
         raise ZoteroWriteError(f'Zotero write failed ({code}): {message[:500]}')
     raise ZoteroWriteError('Zotero write returned no item key')
 
+def bibliographic_pdf_name(data):
+    return render_filename(DEFAULT_TEMPLATE, data)
+
+
 class Zotero:
     def __init__(self):
         from pyzotero import zotero
         self.z=zotero.Zotero(os.environ['ZOTERO_LIBRARY_ID'],os.getenv('ZOTERO_LIBRARY_TYPE','user'),os.environ['ZOTERO_API_KEY'])
         self.items=self.z.everything(self.z.top())
+        self.attachment_mode=os.getenv('ZOTERO_ATTACHMENT_MODE','remote')
+        if self.attachment_mode not in ('remote','local','none'):
+            raise ValueError('ZOTERO_ATTACHMENT_MODE invalide')
+        self.local=None
+        self.naming_enabled=True
+        self.naming_template=DEFAULT_TEMPLATE
+
+    def configure(self, config):
+        self.naming_enabled, self.naming_template = naming_settings(config)
+        mode = config.get('attachment_mode', self.attachment_mode)
+        if mode not in ('remote','local','none'):
+            raise ValueError('Mode Zotero invalide')
+        self.attachment_mode = mode
+
+    def attachment_client(self):
+        if self.attachment_mode == 'remote':
+            return self.z
+        if self.local is None:
+            from pyzotero import zotero
+            self.local=zotero.Zotero(os.environ['ZOTERO_LIBRARY_ID'],os.getenv('ZOTERO_LIBRARY_TYPE','user'),local=True,local_api_key=os.getenv('ZOTERO_LOCAL_API_KEY') or None)
+        return self.local
     def collection(self,name):
         for c in self.z.everything(self.z.collections()):
             if c['data']['name']==name and not c['data'].get('parentCollection'): return c['key']
@@ -52,13 +78,36 @@ class Zotero:
                 return item['key']
         d=self.z.item_template('journalArticle'); d.update(title=p.title,DOI=p.doi,abstractNote=p.abstract,date=p.date,publicationTitle=p.journal,url=p.url,collections=[collection],tags=[{'tag':'bibliowatch'}],creators=[{'creatorType':'author','name':a} for a in p.authors or [] if a]); r=self.z.create_items([d]); key=zotero_created_key(r); self.items.append(self.z.item(key)); return key
     def attach(self,key,path):
-        if any(c['data'].get('contentType')=='application/pdf' for c in self.z.children(key)): return
-        result=self.z.attachment_simple([str(path)],key)
+        if self.attachment_mode == 'none': return
+        client=self.attachment_client()
+        if any(c['data'].get('contentType')=='application/pdf' and (self.attachment_mode == 'remote' or c['data'].get('md5')) for c in client.children(key)): return
+        if self.attachment_mode == 'local':
+            from pyzotero import LocalAPIKeyRequiredError
+            try:
+                attachment = {
+                    'itemType': 'attachment', 'linkMode': 'imported_file',
+                    'title': Path(path).name, 'filename': str(Path(path).resolve()),
+                    'contentType': 'application/pdf', 'charset': '', 'note': '',
+                    'tags': [], 'relations': {},
+                }
+                if not self.naming_enabled:
+                    result=client.upload_attachments([attachment],parentid=key)
+                else:
+                    filename = render_filename(self.naming_template, client.item(key)['data'])
+                    with tempfile.TemporaryDirectory() as directory:
+                        renamed = Path(directory)/filename
+                        shutil.copyfile(path, renamed)
+                        attachment.update(title='PDF', filename=str(renamed))
+                        result=client.upload_attachments([attachment],parentid=key)
+            except LocalAPIKeyRequiredError:
+                raise ZoteroWriteError('Autorisation locale requise : configurer ZOTERO_LOCAL_API_KEY dans .env') from None
+        else:
+            result=client.attachment_simple([str(path)],key)
         if isinstance(result,dict) and (result.get('failure') or result.get('failed')): raise RuntimeError('Echec upload PDF')
 
 def fetch_pdf(p,directory,max_mb,max_chars):
     if not p.pdf or not p.pdf.startswith('https://'): return None,p.abstract,'abstract'
-    import fitz
+    import pymupdf as fitz
     path=Path(directory)/(p.key+'.pdf'); path.parent.mkdir(parents=True,exist_ok=True)
     try:
         if not path.exists():

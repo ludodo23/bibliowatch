@@ -8,7 +8,31 @@ Copier `.env.example` vers `.env`, renseigner les clés. Zotero : https://www.zo
 Modifier config/settings.yaml : thèmes, requêtes, critères, seuil, nombre maximal d'articles, dossier pages Logseq (chemin absolu ou relatif au projet). Utiliser un graphe de test et une bibliothèque Zotero de test avant production.
 
 ## Commandes
-Depuis la racine : `bibliowatch run --dry-run` (appels LLM réels, écrit historique SQLite mais pas Zotero/Logseq), `bibliowatch run`, `bibliowatch dashboard`, `pytest -q`. Option `--root /chemin/projet` si lancé ailleurs. Dashboard sur http://127.0.0.1:8501. Configuration modifiable dans YAML, dashboard en lecture seule. Les synthèses sont par thème et exécution, datées de la semaine ISO.
+Depuis la racine : `bibliowatch run --dry-run` (appels LLM réels, écrit historique SQLite mais pas Zotero/Logseq), `bibliowatch run`, `bibliowatch dashboard`, `pytest -q`. Option `--root /chemin/projet` si lancé ailleurs. Dashboard sur http://127.0.0.1:8501. Configuration générale modifiable dans YAML ; les paramètres Zotero sont également éditables dans le dashboard. Les synthèses sont par thème et exécution, datées de la semaine ISO.
+
+## Zotero et PDF (WebDAV / Koofr)
+
+Les métadonnées sont importées via l'API distante. Pour les fichiers, choisir dans Configuration → Zotero — pièces jointes : `remote` (stockage Zotero), `local` (Zotero Desktop 10, notamment WebDAV), ou `none` (aucun transfert PDF). Le mode YAML prime sur `ZOTERO_ATTACHMENT_MODE` dans .env.
+
+Pour le mode local, ouvrir Zotero Desktop, activer son API locale dans les paramètres avancés et configurer WebDAV dans Zotero. Vérifier l'accès à http://localhost:23119/api/users/0/items. Avec Pyzotero 1.17, demander une autorisation persistante :
+
+```sh
+pdm run python -c "from pyzotero import Zotero; print(Zotero('0','user',local=True).authorize_local('BiblioWatch'))"
+```
+
+Choisir l'autorisation permanente et copier la clé retournée dans `ZOTERO_LOCAL_API_KEY` dans .env (ne pas partager la sortie). Synchroniser les métadonnées avant l'import local. Zotero gère lui-même la synchronisation WebDAV. Si Zotero est fermé ou si le parent n'est pas encore synchronisé, les PDF restent dans data/pdf et sont retentés à la prochaine veille. Les PDF déjà présents sont ignorés.
+
+Dans le dashboard, activer le renommage local et personnaliser le modèle, par défaut :
+
+```yaml
+zotero:
+  attachment_mode: local
+  pdf_naming:
+    enabled: true
+    template: '{{ firstCreator suffix=" - " }}{{ year suffix=" - " }}{{ title truncate="100" }}'
+```
+
+Variables : firstCreator, year, title, journal, doi ; options : prefix, suffix, truncate. Il s'agit d'un sous-ensemble de la syntaxe Zotero, pas du moteur natif. Le titre de la pièce jointe renommée est PDF. Les fichiers déjà importés et le cache ne sont pas renommés. Le dashboard réécrit le YAML sans conserver ses commentaires. Les secrets restent dans .env.
 
 ## Tests et couverture
 Depuis la racine, avec PDM : `pdm sync -G dev`, puis `pdm run test` ou `pdm run coverage`.
@@ -22,4 +46,4 @@ Linux : `crontab -e`, ajouter `0 7 * * 1 /bin/sh /chemin/bibliowatch-v1/scripts/
 core.py : modèles, déduplication, SQLite et notes; sources.py : adaptateurs bibliographiques; services.py : LLM, Zotero, PDF; pipeline.py : orchestration; cli.py : interface; dashboard.py : supervision. Tests unitaires et pipeline avec services simulés. Aucun secret nécessaire pour les tests.
 
 ## Limites et sécurité
-Prototype V1 non testé contre les services réels. Les sources sont limitées à une page par requête; fenêtre glissante configurable (14 jours), pas de rattrapage illimité. Pas de PubMed direct, arXiv, Unpaywall ou Consensus. Les PDF proviennent uniquement des liens OA fournis par les sources; téléchargement peut échouer. Les textes longs sont tronqués, OCR absent. Zotero utilise journalArticle pour tous les types; vérifier métadonnées et upload réel. Déduplication DOI/titre heuristique, pas de fusion complète des versions. Les analyses sont mises en cache mais les scores sont recalculés; une relance n'est pas une reprise transactionnelle. Les notes existantes ne sont jamais écrasées. Pas de synthèse globale tous thèmes ni de comparaison historique. Plafond d'appels LLM, pas de plafond monétaire ni comptabilité tokens. Les retries internes du fournisseur peuvent augmenter le nombre de requêtes. Les documents sont transmis au fournisseur LLM configuré; vérifier les droits et la confidentialité. Les instructions de protection contre l'injection ne constituent pas une garantie. Vérifier les citations et résultats avant usage scientifique. Ne pas exposer le dashboard sur Internet. Sauvegarder data et Logseq. Dépendances non verrouillées, tests hors réseau seulement.
+Recette réelle Zotero Desktop / WebDAV effectuée sous Windows, y compris reprise et lecture Android ; la validation globale V1 reste en cours. Les sources sont limitées à une page par requête; fenêtre glissante configurable, pas de rattrapage illimité. Pas de PubMed direct, arXiv, Unpaywall ou Consensus. Les PDF proviennent uniquement des liens OA fournis par les sources; téléchargement peut échouer. Les textes longs sont tronqués, OCR absent. Zotero utilise journalArticle pour tous les types; vérifier métadonnées et upload réel. Déduplication DOI/titre heuristique, pas de fusion complète des versions. Les analyses sont mises en cache mais les scores sont recalculés; une relance n'est pas une reprise transactionnelle. Les notes existantes ne sont jamais écrasées. Pas de synthèse globale tous thèmes ni de comparaison historique. Plafond d'appels LLM, pas de plafond monétaire ni comptabilité tokens ; la gestion robuste des erreurs 429 et la reprise des synthèses sont suivies dans le ticket #33. Les retries internes du fournisseur peuvent augmenter le nombre de requêtes. Les documents sont transmis au fournisseur LLM configuré; vérifier les droits et la confidentialité. Les instructions de protection contre l'injection ne constituent pas une garantie. Vérifier les citations et résultats avant usage scientifique. Ne pas exposer le dashboard sur Internet. Sauvegarder data et Logseq. Le fichier pdm.lock est fourni ; les tests automatisés sont hors réseau.
