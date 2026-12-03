@@ -62,6 +62,29 @@ def test_dashboard_shows_digest_or_missing_file_message(tmp_path, render_dashboa
     ui.expander.assert_called_once_with('veille — exécution 1')
     ui.markdown.assert_called_once_with(content if content is not None else 'Fichier absent')
 
+def test_dashboard_displays_logo_without_exposing_return_value(tmp_path, render_dashboard):
+    assets = tmp_path / 'assets'
+    assets.mkdir()
+    logo = assets / 'bibliowatch-logo.svg'
+    logo.write_text('<svg xmlns="http://www.w3.org/2000/svg"/>', encoding='utf-8')
+
+    ui = render_dashboard('Vue globale')
+
+    ui.set_page_config.assert_called_once_with(
+        page_title='BiblioWatch', page_icon='📚', layout='wide'
+    )
+    ui.image.assert_called_once_with(str(logo), width=130)
+    ui.write.assert_not_called()
+
+
+def test_dashboard_without_logo_uses_fallback_icon(render_dashboard):
+    ui = render_dashboard('Vue globale')
+
+    ui.set_page_config.assert_called_once_with(
+        page_title='BiblioWatch', page_icon='📚', layout='wide'
+    )
+    ui.image.assert_not_called()
+
 def test_dashboard_uses_separate_favicon_and_header_logo(tmp_path, render_dashboard):
     assets = tmp_path / 'assets'
     assets.mkdir()
