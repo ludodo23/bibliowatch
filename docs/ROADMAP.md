@@ -40,6 +40,6 @@ Chaque issue doit inclure tests appropriés, documentation, erreurs explicites, 
 ## Liens
 
 - [Backlog GitHub Issues](https://github.com/ludodo23/bibliowatch/issues)
-- [Configuration CFD/PIML](../config/settings.yaml)
+- [Configuration CFD/PIML](https://github.com/ludodo23/bibliowatch/blob/main/config/settings.yaml)
 
 Les priorités et versions figurent dans les titres des issues (`[V1.1][P0]`, etc.) afin de conserver un classement même sans GitHub Milestones.
