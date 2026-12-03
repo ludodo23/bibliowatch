@@ -38,10 +38,39 @@ flowchart TD
 
 Le site documentaire est construit automatiquement sur chaque PR et publié sur GitHub Pages après fusion dans `main` (une fois Pages activé dans les paramètres du dépôt).
 
-## Installation
-Ouvrir ce dossier dans VS Code. Linux : `python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'` puis `source .venv/bin/activate`. Windows PowerShell : `python -m venv .venv` puis `.\.venv\Scripts\python.exe -m pip install -e '.[dev]'` et `.\.venv\Scripts\Activate.ps1` (ou utiliser directement le python du venv).
-Copier `.env.example` vers `.env`, renseigner les clés. Zotero : https://www.zotero.org/settings/keys (lecture et écriture). OpenAlex : https://openalex.org/. LLM : clé API et modèle réellement disponible; abonnement ChatGPT distinct. Ollama : URL http://localhost:11434/v1, clé ollama, modèle installé. Ne jamais commiter .env.
-Modifier config/settings.yaml : thèmes, requêtes, critères, seuil, nombre maximal d'articles, dossier pages Logseq (chemin absolu ou relatif au projet). Utiliser un graphe de test et une bibliothèque Zotero de test avant production.
+## Installation — utilisateurs (PDM non requis)
+
+**Python 3.11+ et `pip` suffisent.** Cloner le dépôt complet, créer un environnement virtuel et installer le paquet avec `pip install .`. **PDM est facultatif et réservé au développement.** Aucun paquet PyPI n'est annoncé pour cette version.
+
+**Windows PowerShell** — exécution directe, sans activation du venv :
+
+```powershell
+git clone https://github.com/ludodo23/bibliowatch.git
+cd bibliowatch
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install .
+Copy-Item .env.example .env
+.\.venv\Scripts\python.exe -m bibliowatch.cli dashboard
+```
+
+**Linux** :
+
+```bash
+git clone https://github.com/ludodo23/bibliowatch.git
+cd bibliowatch
+python3 -m venv .venv
+.venv/bin/python -m pip install .
+cp .env.example .env
+.venv/bin/python -m bibliowatch.cli dashboard
+```
+
+Avant le premier lancement réel, renseigner `.env` et `config/settings.yaml`. Zotero : https://www.zotero.org/settings/keys ; LLM : modèle et clé API réellement disponibles (ou Ollama sur `http://localhost:11434/v1`). Ne jamais commiter `.env`. Tester d'abord avec un graphe Logseq et une bibliothèque Zotero de test.
+
+Pour lancer la veille sans PDM : remplacer `dashboard` par `run --dry-run` (appels LLM réels, SQLite modifiée, pas d'écriture Zotero/Logseq), puis `run` après validation. Les scripts de planification fonctionnent déjà avec `.venv`.
+
+**[Guide complet d'installation sans PDM (Windows/Linux)](docs/installation.md)** · **[Documentation en ligne](https://ludodo23.github.io/bibliowatch/installation/)**.
+
+Pour contribuer seulement : `pdm sync -G dev` ou `python -m pip install -e ".[dev]"` dans un environnement virtuel.
 
 ## Commandes
 Depuis la racine : `bibliowatch run --dry-run` (appels LLM réels, écrit historique SQLite mais pas Zotero/Logseq), `bibliowatch run`, `bibliowatch dashboard`, `pytest -q`. Option `--root /chemin/projet` si lancé ailleurs. Dashboard sur http://127.0.0.1:8501. Configuration générale modifiable dans YAML ; les paramètres Zotero sont également éditables dans le dashboard. Les synthèses sont par thème et exécution, datées de la semaine ISO.
