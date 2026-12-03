@@ -142,6 +142,10 @@ Chaque environnement vérifie `pdm.lock` avec `pdm lock --check`, installe les d
 
 Avant une fusion, vérifier que les deux jobs `Python 3.11 / ubuntu-latest` et `Python 3.11 / windows-latest` sont verts. Pour les rendre obligatoires : GitHub → Settings → Rules / Branch protection → règle sur `main` → `Require status checks to pass before merging`, sélectionner les deux jobs après leur première exécution. Le workflow de documentation est distinct : il construit le site MkDocs, sans lancer les tests Python.
 
+## Recette fonctionnelle avant publication v1.0.0
+
+La CI valide les tests, les installations et la documentation ; elle ne garantit pas les intégrations réelles LLM, Zotero/WebDAV et Logseq. La **[checklist de recette V1 et le procès-verbal GO/NO-GO](docs/recette-v1.md)** décrivent les scénarios réels et de reprise à valider avant de créer le tag Git `v1.0.0`. Ne pas considérer le numéro `1.0.0` dans `pyproject.toml` comme une release officielle déjà validée.
+
 ## Tests et couverture
 Depuis la racine, avec PDM : `pdm sync -G dev`, puis `pdm run test` ou `pdm run coverage`.
 Avec l'environnement virtuel et l'extra `dev` installés : `pytest` ou `pytest --cov=bibliowatch --cov-branch --cov-report=term-missing`.
