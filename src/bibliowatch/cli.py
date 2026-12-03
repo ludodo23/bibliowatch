@@ -1,15 +1,38 @@
-import argparse,os
+import argparse,sys
 from pathlib import Path
-import yaml
 from dotenv import load_dotenv
+from .configuration import load_config, ConfigurationError
 from .pipeline import run, resume_digests
 
+
 def main():
-    p=argparse.ArgumentParser(); p.add_argument('command',choices=['run','resume','dashboard']); p.add_argument('--root',default='.'); p.add_argument('--dry-run',action='store_true'); a=p.parse_args(); root=Path(a.root).resolve(); load_dotenv(root/'.env'); cfg=yaml.safe_load((root/'config/settings.yaml').read_text(encoding='utf-8'))
-    if a.command=='dashboard':
-        import subprocess,sys
-        return subprocess.call([sys.executable,'-m','streamlit','run',str(Path(__file__).with_name('dashboard.py')),'--server.address=127.0.0.1','--',str(root)])
-    if a.command=='resume':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('command', choices=['run', 'resume', 'dashboard', 'check-config'])
+    parser.add_argument('--root', default='.')
+    parser.add_argument('--dry-run', action='store_true')
+    args = parser.parse_args()
+    root = Path(args.root).resolve()
+    try:
+        # Toujours avant l'initialisation des clients LLM/Zotero, y compris pour le dashboard.
+        cfg = load_config(root / 'config/settings.yaml')
+    except ConfigurationError as exc:
+        print(f'Configuration invalide : {exc}', file=sys.stderr)
+        return 2
+    if args.command == 'check-config':
+        print(f'Configuration valide : {root / "config/settings.yaml"}')
+        return 0
+    load_dotenv(root / '.env')
+    if args.command == 'dashboard':
+        import subprocess
+        return subprocess.call([
+            sys.executable, '-m', 'streamlit', 'run',
+            str(Path(__file__).with_name('dashboard.py')),
+            '--server.address=127.0.0.1', '--', str(root),
+        ])
+    if args.command == 'resume':
         return 0 if resume_digests(root, cfg) == 'success' else 1
-    return 0 if run(root,cfg,a.dry_run) in ('success','dry-run') else 1
-if __name__=='__main__': raise SystemExit(main())
+    return 0 if run(root, cfg, args.dry_run) in ('success', 'dry-run') else 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
