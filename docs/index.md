@@ -1,0 +1,16 @@
+# BiblioWatch — documentation technique
+
+BiblioWatch est une application Python de veille bibliographique scientifique, avec recherche de publications, sélection assistée par LLM, archivage Zotero, fiches Logseq et tableau de bord Streamlit.
+
+Cette documentation porte sur la **V1 telle qu'implémentée** et non sur les fonctions prévues de la roadmap.
+
+## Explorer les flux
+
+- [Architecture et responsabilités](architecture.md) : où circulent les données, quelles API sont contactées et où sont stockés les résultats.
+- [Séquence de la veille](sequence.md) : **quand** le LLM intervient pour scorer, analyser et synthétiser, puis quand Zotero et Logseq sont sollicités.
+- [Exploitation et publication de la documentation](exploitation.md) : modes PDF, secrets, exécution locale, déploiement GitHub Pages et commandes MkDocs.
+- [Roadmap](ROADMAP.md) : fonctionnalités planifiées et versions futures.
+
+## Limites documentées
+
+La gestion des erreurs de quota LLM HTTP 429 et la reprise ciblée des synthèses sont encore ouvertes : [ticket #33](https://github.com/ludodo23/bibliowatch/issues/33). Le déploiement Docker est [prévu mais non implémenté](https://github.com/ludodo23/bibliowatch/issues/37).

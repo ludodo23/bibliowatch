@@ -9,6 +9,35 @@ Veille scientifique autonome, sans MCP ni abonnement scientifique obligatoire. P
 
 BiblioWatch est distribué sous licence **CeCILL-C version 1.0**. Lire les textes officiels complets : [LICENSE.fr](LICENSE.fr) et [LICENSE.en](LICENSE.en). Les dépendances tierces conservent leurs licences respectives.
 
+## Architecture et flux d'une veille
+
+Le diagramme montre **quand les composants interviennent** dans une exécution réelle. Le diagramme de séquence détaillé et les cas `--dry-run` / Zotero local sont décrits dans la [documentation technique](docs/index.md).
+
+```mermaid
+flowchart TD
+    START["Planificateur Windows / cron ou CLI"] --> CONF["Charger .env + config/settings.yaml"]
+    CONF --> RETRY["Retry des PDF en attente<br/>si Zotero Desktop local"]
+    RETRY --> SEARCH["OpenAlex / Europe PMC<br/>recherche des candidats"]
+    SEARCH --> SCORE["LLM #1 : score de pertinence<br/>pour chaque candidat dédoublonné"]
+    SCORE --> SELECT["Classement : seuil et max_selected"]
+    SELECT --> ZOT["Zotero Web API : collection<br/>et métadonnées des articles retenus"]
+    ZOT --> PDF["Télécharger PDF OA et extraire<br/>texte avec PyMuPDF"]
+    PDF --> ZPDF["Zotero : attacher PDF<br/>local / remote / none"]
+    ZPDF --> CACHE{"Analyse en cache<br/>avec même base ?"}
+    CACHE -- "Non" --> ANALYSIS["LLM #2 : fiche scientifique"]
+    CACHE -- "Oui" --> NOTES["SQLite + fiche Markdown Logseq"]
+    ANALYSIS --> NOTES
+    NOTES --> DIGEST["LLM #3 : synthèse par thème<br/>si au moins une fiche analysée"]
+    DIGEST --> OUT["SQLite + synthèse Markdown Logseq"]
+    OUT --> UI["Dashboard Streamlit : lecture SQLite"]
+```
+
+**Important :** les scores LLM sont calculés avant toute sélection, tandis que les analyses LLM ne sont recalculées que si le cache n'est pas réutilisable. En `--dry-run`, seul le scoring LLM et l'historique SQLite sont produits ; il n'y a pas d'import Zotero, d'analyse ni de synthèse. L'accès à Koofr/WebDAV est effectué par **Zotero Desktop**, pas par BiblioWatch. Les erreurs 429 et la reprise ciblée des synthèses sont encore suivies dans le [ticket #33](https://github.com/ludodo23/bibliowatch/issues/33).
+
+**Documentation complète :** [Architecture et outils](docs/architecture.md) · [Séquence de tous les appels](docs/sequence.md) · [Exploitation et publication automatique](docs/exploitation.md) · [Roadmap](docs/ROADMAP.md).
+
+Le site documentaire est construit automatiquement sur chaque PR et publié sur GitHub Pages après fusion dans `main` (une fois Pages activé dans les paramètres du dépôt).
+
 ## Installation
 Ouvrir ce dossier dans VS Code. Linux : `python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'` puis `source .venv/bin/activate`. Windows PowerShell : `python -m venv .venv` puis `.\.venv\Scripts\python.exe -m pip install -e '.[dev]'` et `.\.venv\Scripts\Activate.ps1` (ou utiliser directement le python du venv).
 Copier `.env.example` vers `.env`, renseigner les clés. Zotero : https://www.zotero.org/settings/keys (lecture et écriture). OpenAlex : https://openalex.org/. LLM : clé API et modèle réellement disponible; abonnement ChatGPT distinct. Ollama : URL http://localhost:11434/v1, clé ollama, modèle installé. Ne jamais commiter .env.

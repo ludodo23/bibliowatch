@@ -1,0 +1,69 @@
+# Architecture V1 — flux et responsabilités
+
+Cette page décrit le **code de `main` au 3 décembre 2026**, avant le correctif de quotas LLM [#33](https://github.com/ludodo23/bibliowatch/issues/33). Elle ne décrit pas une architecture cible.
+
+## Composants et flux
+
+```mermaid
+flowchart TB
+    H["Planificateur externe<br/>Task Scheduler / cron"] --> CLI["CLI bibliowatch run"]
+    U["Utilisateur"] --> CLI
+    U --> UI["Dashboard Streamlit"]
+    ENV[".env : identifiants / modèle"] --> CLI
+    YAML["config/settings.yaml : thèmes / seuils / PDF"] --> CLI
+    CLI --> PIPE["pipeline.py : veille et orchestration"]
+    PIPE --> SRC["sources.py : requêtes bibliographiques"]
+    SRC --> OA["OpenAlex API"]
+    SRC --> PMC["Europe PMC API"]
+    PIPE --> LLM["services.LLM : API compatible OpenAI"]
+    LLM --> HOST["Groq / OpenAI / Ollama<br/>selon configuration"]
+    PIPE --> Z["services.Zotero"]
+    Z --> ZWEB["Zotero Web API<br/>métadonnées / collections"]
+    Z --> ZLOCAL["Zotero Desktop<br/>API locale : PDF, mode local"]
+    Z --> ZREMOTE["Zotero Web API<br/>PDF, mode remote"]
+    ZLOCAL -. "Synchronisation effectuée par Zotero" .-> WEBDAV["WebDAV / Koofr<br/>si configuré dans Zotero"]
+    PIPE --> PDF["data/pdf/*.pdf : cache"]
+    PIPE --> DB["data/watch.db : SQLite"]
+    PIPE --> LOG["output/pages/*.md<br/>notes Logseq"]
+    UI --> DB
+    UI --> YAML
+    LOG -. "Indexation par Logseq<br/>si graphe configuré" .-> APP["Application Logseq"]
+```
+
+**Précisions :** Zotero reçoit les métadonnées via son API distante même si le transfert PDF utilise l'API locale. Koofr n'est **jamais** appelé directement par BiblioWatch : Zotero Desktop en assure la synchronisation WebDAV. Les pages Logseq sont des fichiers Markdown écrits sur disque, sans appel API Logseq. SQLite est local ; les services LLM et bibliographiques impliquent des échanges réseau, sauf fournisseur local (par exemple Ollama).
+
+## Moments exacts des appels
+
+| Moment | Composant | Condition | Effet |
+|---|---|---|---|
+| Démarrage `run` | `LLM()`, `Zotero()` | LLM toujours ; Zotero sauf `--dry-run` | Création clients, lecture des articles Zotero existants en mode réel |
+| Avant les recherches | Zotero Desktop local | Mode PDF `local` et PDF en cache non marqué importé | Réessaie les pièces jointes en attente avant OpenAlex |
+| Pour chaque requête/thème | OpenAlex / Europe PMC | Source activée dans le YAML | Métadonnées de candidats |
+| Pour **chaque candidat dédoublonné** | `LLM.score()` → `LLM.ask()` | Tant que le plafond d'appels n'est pas atteint | Score de pertinence, y compris pour les articles finalement exclus |
+| Pour chaque **article retenu** | Zotero Web API | Mode réel, après sélection par score et classement | Recherche/création collection, association ou création d'article |
+| Pour chaque article retenu | `fetch_pdf()` → URL OA | Mode réel, URL HTTPS de PDF disponible | Télécharge si non en cache ; extrait le texte avec PyMuPDF ou utilise le résumé |
+| Après récupération PDF | Zotero API locale / distante | Mode PDF `local` / `remote` et PDF disponible | Attache le PDF ; `none` ne transfère rien |
+| Pour chaque article retenu | `LLM.ask()` | Mode réel **et** analyse absente ou source (`basis`) différente du cache | Fiche scientifique ; sinon reprise de l'analyse en cache |
+| Après analyse article | Écriture Markdown / SQLite | Article traité sans exception | Fiche Logseq et décision `done` |
+| Fin de **chaque thème** | `LLM.ask()` | Mode réel et au moins une fiche analysée dans l'exécution | Synthèse transversale ; sinon message statique |
+| Fin du thème | SQLite / Markdown | Synthèse obtenue | Écrit page de synthèse, référence dans `digests`, journal |
+| Consultation | Streamlit | Dashboard lancé séparément | Lit SQLite et permet de modifier les seuls paramètres Zotero du YAML |
+
+Les limites de `max_llm_calls_per_run` portent sur le **nombre d'appels au client**, pas sur le nombre de tokens par minute ; l'API OpenAI-compatible peut réessayer automatiquement certaines erreurs.
+
+## Stockage local
+
+- `data/watch.db` : tables `runs`, `papers`, `decisions`, `events`, `digests` ; table `pdf_imports` créée en mode local pour suivre les importations PDF.
+- `data/pdf/<identifiant>.pdf` : fichier brut téléchargé et conservé, même si Zotero est momentanément inaccessible.
+- `output/pages/*.md` : fiches et synthèses pour Logseq. Les notes existantes ne sont **pas écrasées**.
+- `.env` : secrets et fournisseur LLM, non versionnés ; `config/settings.yaml` : configuration scientifique et Zotero.
+
+## Erreurs et limitations V1
+
+- Une erreur de recherche bibliographique est enregistrée, et les autres requêtes continuent.
+- Les erreurs de scoring et d'analyse d'un article sont enregistrées, puis le traitement continue.
+- En mode PDF `local`, la mise en attente et la relance de l'upload sont implémentées. Si Zotero Desktop est indisponible, les autres PDF de cette exécution sont laissés en attente.
+- **Une erreur pendant la synthèse transversale, comme HTTP 429, peut encore faire échouer toute l'exécution.** Il n'existe pas encore de reprise ciblée des synthèses ; voir [#33](https://github.com/ludodo23/bibliowatch/issues/33).
+- Le dashboard ne lance pas lui-même la veille : `bibliowatch run` ou un planificateur externe est nécessaire.
+
+Voir aussi [séquence complète](sequence.md) et [exploitation / documentation auto](exploitation.md).

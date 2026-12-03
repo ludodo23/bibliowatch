@@ -1,0 +1,27 @@
+site_name: BiblioWatch
+site_description: Architecture technique et exploitation de BiblioWatch
+site_url: https://ludodo23.github.io/bibliowatch/
+repo_url: https://github.com/ludodo23/bibliowatch
+repo_name: ludodo23/bibliowatch
+docs_dir: docs
+site_dir: site
+theme:
+  name: material
+  language: fr
+  features:
+    - navigation.sections
+    - navigation.top
+nav:
+  - Accueil: index.md
+  - Architecture V1: architecture.md
+  - Séquence des appels: sequence.md
+  - Exploitation et publication: exploitation.md
+  - Roadmap: ROADMAP.md
+markdown_extensions:
+  - admonition
+  - pymdownx.details
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
