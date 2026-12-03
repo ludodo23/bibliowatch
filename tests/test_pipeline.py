@@ -142,3 +142,104 @@ def test_local_pdf_retry_without_rediscovery(tmp_path, monkeypatch, pipeline_con
     zotero.attach.reset_mock()
     assert pipeline.run(tmp_path, pipeline_config) == 'success'
     zotero.attach.assert_not_called()
+
+
+def test_failed_digest_is_persisted_and_resumed_without_reanalysis(
+    tmp_path, monkeypatch, pipeline_config, fake_services
+):
+    llm, zotero = fake_services
+    paper = Paper('Étude résiliente', doi='10.1/keep')
+    llm.score.return_value = (95, 'Pertinent')
+    llm.ask.side_effect = ['Analyse de test', RuntimeError('429 quota atteint')]
+    monkeypatch.setitem(pipeline.SOURCES, 'fake', lambda *args: [paper])
+
+    assert pipeline.run(tmp_path, pipeline_config) == 'partial'
+    with closing(connect(tmp_path / 'data/watch.db')) as db:
+        assert db.execute('SELECT status FROM runs').fetchone()[0] == 'partial'
+        assert db.execute('SELECT count(*) FROM pending_digests').fetchone()[0] == 1
+        assert db.execute('SELECT count(*) FROM digests').fetchone()[0] == 0
+        assert db.execute('SELECT analysis FROM papers').fetchone()[0] == 'Analyse de test'
+        assert db.execute('SELECT status FROM decisions').fetchone()[0] == 'done'
+    assert len(list((tmp_path / 'pages').glob('BW Article*.md'))) == 1
+
+    llm.ask.reset_mock()
+    llm.ask.side_effect = None
+    llm.ask.return_value = 'Synthèse reprise'
+    llm.score.reset_mock()
+    zotero.reset_mock()
+
+    def no_source(*args):
+        raise AssertionError('La reprise ne doit pas interroger les sources')
+
+    monkeypatch.setitem(pipeline.SOURCES, 'fake', no_source)
+    assert pipeline.resume_digests(tmp_path, pipeline_config) == 'success'
+    llm.ask.assert_called_once()
+    assert 'Synthèse reprise' in next((tmp_path / 'pages').glob('BW 2*.md')).read_text(encoding='utf-8')
+    llm.score.assert_not_called()
+    zotero.import_paper.assert_not_called()
+    with closing(connect(tmp_path / 'data/watch.db')) as db:
+        assert db.execute('SELECT count(*) FROM pending_digests').fetchone()[0] == 0
+        assert db.execute('SELECT count(*) FROM digests').fetchone()[0] == 1
+        assert db.execute('SELECT status FROM runs').fetchone()[0] == 'partial'
+    assert pipeline.resume_digests(tmp_path, pipeline_config) == 'success'
+    llm.ask.assert_called_once()
+
+
+def test_failed_resume_keeps_pending_digest(tmp_path, monkeypatch, pipeline_config, fake_services):
+    llm, _ = fake_services
+    paper = Paper('Étude')
+    llm.score.return_value = (99, 'Pertinent')
+    llm.ask.side_effect = ['Analyse de test', RuntimeError('429'), RuntimeError('429')]
+    monkeypatch.setitem(pipeline.SOURCES, 'fake', lambda *args: [paper])
+
+    assert pipeline.run(tmp_path, pipeline_config) == 'partial'
+    assert pipeline.resume_digests(tmp_path, pipeline_config) == 'partial'
+    with closing(connect(tmp_path / 'data/watch.db')) as db:
+        assert db.execute('SELECT count(*) FROM pending_digests').fetchone()[0] == 1
+
+
+def test_compact_digest_preserves_ids_and_limits_analysis():
+    data = [{'id': f'paper-{i}', 'title': f'Étude {i}', 'analysis': 'A' * 10000} for i in range(10)]
+    compact = pipeline.compact_digest_notes(data)
+    assert all(original['id'] == reduced['id'] for original, reduced in zip(data, compact))
+    assert all(original['title'] == reduced['title'] for original, reduced in zip(data, compact))
+    assert all(len(entry['analysis']) <= 1050 for entry in compact)
+
+
+def test_resume_recovers_digest_from_legacy_failed_run(
+    tmp_path, monkeypatch, pipeline_config, fake_services
+):
+    """Ancienne V1 : analyses/décisions présentes, synthèse absente."""
+    llm, zotero = fake_services
+    paper = Paper('Ancienne étude', doi='10.1/legacy')
+    from dataclasses import asdict
+    import json
+    from bibliowatch.core import now
+    with closing(connect(tmp_path / 'data/watch.db')) as db:
+        db.execute(
+            "INSERT INTO runs (id, started, ended, status) VALUES (?,?,?,?)",
+            (7, now(), now(), 'failed'),
+        )
+        db.execute(
+            'INSERT INTO papers (id, payload, analysis, basis) VALUES (?,?,?,?)',
+            (paper.key, json.dumps(asdict(paper)), 'Fiche existante', 'abstract'),
+        )
+        db.execute(
+            'INSERT INTO decisions (run_id, topic, paper_id, score, reason, status, error) '
+            'VALUES (?,?,?,?,?,?,?)',
+            (7, 'test', paper.key, 95, 'Pertinent', 'done', ''),
+        )
+        db.commit()
+
+    llm.ask.return_value = 'Synthèse ancienne reconstituée'
+    assert pipeline.resume_digests(tmp_path, pipeline_config) == 'success'
+    llm.score.assert_not_called()
+    zotero.import_paper.assert_not_called()
+
+    with closing(connect(tmp_path / 'data/watch.db')) as db:
+        assert db.execute('SELECT count(*) FROM pending_digests').fetchone()[0] == 0
+        assert db.execute('SELECT run_id FROM digests').fetchone()[0] == 7
+    llm.ask.assert_called_once()
+    notes = llm.ask.call_args.args[1]
+    assert notes[0]['title'] == paper.title
+    assert notes[0]['analysis'] == 'Fiche existante'

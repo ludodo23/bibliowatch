@@ -1,6 +1,6 @@
 # Architecture V1 — flux et responsabilités
 
-Cette page décrit le **code de `main` au 3 décembre 2026**, avant le correctif de quotas LLM [#33](https://github.com/ludodo23/bibliowatch/issues/33). Elle ne décrit pas une architecture cible.
+Cette page décrit le **code de `main` au 3 décembre 2026**, avec le correctif de quotas LLM du [ticket #33](https://github.com/ludodo23/bibliowatch/issues/33). Elle ne décrit pas une architecture cible.
 
 ## Composants et flux
 
@@ -49,11 +49,11 @@ flowchart TB
 | Fin du thème | SQLite / Markdown | Synthèse obtenue | Écrit page de synthèse, référence dans `digests`, journal |
 | Consultation | Streamlit | Dashboard lancé séparément | Lit SQLite et permet de modifier les seuls paramètres Zotero du YAML |
 
-Les limites de `max_llm_calls_per_run` portent sur le **nombre d'appels au client**, pas sur le nombre de tokens par minute ; l'API OpenAI-compatible peut réessayer automatiquement certaines erreurs.
+Les limites de `max_llm_calls_per_run` portent sur le **nombre d'appels logiques au client**, pas sur les tokens par minute. Les erreurs HTTP 429 sont réessayées par BiblioWatch au plus trois tentatives avec `Retry-After` ou temporisation bornée ; les réessais internes du client sont désactivés pour éviter le cumul.
 
 ## Stockage local
 
-- `data/watch.db` : tables `runs`, `papers`, `decisions`, `events`, `digests` ; table `pdf_imports` créée en mode local pour suivre les importations PDF.
+- `data/watch.db` : tables `runs`, `papers`, `decisions`, `events`, `digests`, `pending_digests` (synthèses à reprendre) ; table `pdf_imports` créée en mode local pour suivre les importations PDF.
 - `data/pdf/<identifiant>.pdf` : fichier brut téléchargé et conservé, même si Zotero est momentanément inaccessible.
 - `output/pages/*.md` : fiches et synthèses pour Logseq. Les notes existantes ne sont **pas écrasées**.
 - `.env` : secrets et fournisseur LLM, non versionnés ; `config/settings.yaml` : configuration scientifique et Zotero.
@@ -63,7 +63,7 @@ Les limites de `max_llm_calls_per_run` portent sur le **nombre d'appels au clien
 - Une erreur de recherche bibliographique est enregistrée, et les autres requêtes continuent.
 - Les erreurs de scoring et d'analyse d'un article sont enregistrées, puis le traitement continue.
 - En mode PDF `local`, la mise en attente et la relance de l'upload sont implémentées. Si Zotero Desktop est indisponible, les autres PDF de cette exécution sont laissés en attente.
-- **Une erreur pendant la synthèse transversale, comme HTTP 429, peut encore faire échouer toute l'exécution.** Il n'existe pas encore de reprise ciblée des synthèses ; voir [#33](https://github.com/ludodo23/bibliowatch/issues/33).
+- **Une erreur pendant la synthèse transversale, comme HTTP 429, conserve les fiches et inscrit une tâche dans `pending_digests`.** L'exécution devient `partial`. La commande `bibliowatch resume` reprend uniquement ces tâches, sans rechercher à nouveau ni importer des articles. Le statut historique de l'exécution initiale reste `partial`.
 - Le dashboard ne lance pas lui-même la veille : `bibliowatch run` ou un planificateur externe est nécessaire.
 
 Voir aussi [séquence complète](sequence.md) et [exploitation / documentation auto](exploitation.md).

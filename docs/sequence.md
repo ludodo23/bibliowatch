@@ -86,10 +86,10 @@ sequenceDiagram
     Le schéma montre le transfert en mode local. En mode `remote`, l'upload du PDF se fait auprès de l'API distante Zotero. En mode `none`, aucun upload PDF. Dans tous les modes réels, la création des métadonnées et collections reste sur l'API distante. Zotero Desktop ne synchronise avec Koofr/WebDAV que lorsque sa propre synchronisation s'exécute.
 
 !!! warning "Synthèses LLM : défaut actuel à corriger"
-    Le `LLM #3` intervient après le traitement de tous les articles du thème ; une erreur 429 peut interrompre cette phase et mettre l'exécution en statut `failed`. Il ne faut **pas** considérer le retry des PDF comme un retry des synthèses. Correctif prévu dans le [ticket #33](https://github.com/ludodo23/bibliowatch/issues/33).
+    Le `LLM #3` intervient après le traitement de tous les articles du thème ; une erreur 429 provoque jusqu'à trois tentatives bornées. Si l'appel reste impossible, les fiches et une tâche de synthèse sont conservées dans `pending_digests`, et l'exécution devient `partial`. `bibliowatch resume` ne rappelle que les synthèses en attente, sans recherche, scoring, Zotero ou PDF ([ticket #33](https://github.com/ludodo23/bibliowatch/issues/33)).
 
 ## Combien d'appels LLM ?
 
-Pour un thème, au maximum **un scoring par candidat dédoublonné**, **une analyse par article sélectionné non présent dans le cache (ou dont `basis` a changé)**, et **une synthèse si des analyses ont abouti**. Le plafond de `max_llm_calls_per_run` est global à l'exécution ; il est vérifié avant chaque appel LLM applicatif. Les réessais internes du client API peuvent augmenter les tentatives HTTP.
+Pour un thème, au maximum **un scoring par candidat dédoublonné**, **une analyse par article sélectionné non présent dans le cache (ou dont `basis` a changé)**, et **une synthèse si des analyses ont abouti**. Le plafond de `max_llm_calls_per_run` est global à l'exécution ; il est vérifié avant chaque appel LLM applicatif. Les réessais internes du client API sont désactivés ; BiblioWatch effectue au plus trois tentatives HTTP par appel logique. Les entrées des synthèses sont limitées par fiche (~12 000 caractères au total pour les analyses) : les citations et conclusions doivent être vérifiées sur les fiches complètes.
 
 Le mode `--dry-run` n'est donc **pas** un mode « sans API » : il appelle réellement le fournisseur LLM pour noter les candidats, et écrit les décisions dans SQLite.
