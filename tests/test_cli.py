@@ -49,3 +49,16 @@ def test_cli_dashboard_builds_local_streamlit_command(cli_root, monkeypatch):
         '--server.address=127.0.0.1', '--', str(cli_root),
     ])
     run.assert_not_called()
+
+@pytest.mark.parametrize('status, expected_code', [('success', 0), ('partial', 1)])
+def test_cli_resume_only_pending_digests(cli_root, monkeypatch, status, expected_code):
+    resume = Mock(return_value=status)
+    run = Mock()
+    monkeypatch.setattr(cli, 'resume_digests', resume)
+    monkeypatch.setattr(cli, 'run', run)
+    monkeypatch.setattr(sys, 'argv', ['bibliowatch', 'resume', '--root', str(cli_root)])
+
+    assert cli.main() == expected_code
+
+    resume.assert_called_once_with(cli_root, {'lookback_days': 14})
+    run.assert_not_called()
