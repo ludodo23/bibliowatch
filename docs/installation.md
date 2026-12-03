@@ -1,4 +1,6 @@
-# Installer BiblioWatch sans PDM
+# Installation — Utilisateur (pip)
+
+Cette page concerne **l'utilisation** de BiblioWatch. [Développeurs : installation avec PDM, tests et contribution](installation-developpeur.md).
 
 **PDM n'est pas nécessaire pour installer ou utiliser BiblioWatch.** L'application est un paquet Python standard (`pyproject.toml`), installable avec `pip` depuis une copie complète du dépôt. Le projet n'est pas annoncé comme publié sur PyPI : les instructions `pip install bibliowatch` ne sont donc pas garanties.
 
@@ -64,26 +66,15 @@ Pour mettre à jour le code, récupérer la nouvelle version du dépôt, puis re
 
 Les tâches planifiées utilisent déjà `scripts/run.ps1` et `scripts/run.sh`. Elles appellent le Python de `.venv` et ne nécessitent donc pas PDM. Si l'import PDF utilise Zotero Desktop local et WebDAV, Zotero Desktop doit être ouvert au moment de l'upload. Voir [exploitation](exploitation.md).
 
-## Développement (facultatif)
+## Docker — futur mode d'installation utilisateur
 
-Les contributeurs peuvent choisir **l'une** de ces méthodes :
+Une installation Docker / Docker Compose est **prévue, mais pas encore disponible dans la V1** (voir le [ticket #37](https://github.com/ludodo23/bibliowatch/issues/37)). Aucune commande Docker n'est actuellement fournie comme procédure opérationnelle.
 
-```bash
-# Développement avec PDM :
-pdm sync -G dev
-pdm run test
-pdm run coverage
-```
+Elle devra notamment préserver les volumes de données SQLite, PDF et pages Logseq, protéger les secrets de `.env` et tenir compte du fait que **l'API locale Zotero Desktop** (mode PDF `local`) n'est pas automatiquement accessible depuis un conteneur.
 
-Ou sans PDM :
+## Vous développez BiblioWatch ?
 
-```bash
-# Dans un venv actif, depuis la racine :
-python -m pip install -e ".[dev]"
-python -m pytest
-```
-
-Les dépendances du groupe `dev` sont réservées aux tests ; l'utilisateur final n'a besoin que de `pip install .`. Le `pdm.lock` est destiné au workflow de développement et à la CI PDM ; `pip` résout les versions selon `pyproject.toml`, sans reproduire exactement les versions du verrou PDM. Une seconde CI vérifie spécialement l'installation standard avec `pip`.
+Le workflow développeur (PDM, `pdm.lock`, tests et couverture, contributions et option pip éditable) dispose désormais d'une **[page indépendante](installation-developpeur.md)**. Pour un utilisateur final, `pip install .` reste suffisant.
 
 ## Configuration et précautions
 
