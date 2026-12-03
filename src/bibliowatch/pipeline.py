@@ -34,6 +34,44 @@ def _write_digest(db, root, cfg, llm, run_id, topic_id, topic_name, notes):
     db.commit()
 
 
+def _recover_legacy_pending(db, cfg):
+    """Retrouver les synthèses manquantes de runs V1 antérieurs à pending_digests."""
+    names = {topic['id']: topic['name'] for topic in cfg['topics']}
+    rows = db.execute("""
+        SELECT DISTINCT d.run_id, d.topic
+        FROM decisions d JOIN runs r ON r.id=d.run_id
+        WHERE r.status IN ('failed', 'partial') AND d.status='done'
+          AND NOT EXISTS(SELECT 1 FROM digests g
+                         WHERE g.run_id=d.run_id AND g.topic=d.topic)
+          AND NOT EXISTS(SELECT 1 FROM pending_digests q
+                         WHERE q.run_id=d.run_id AND q.topic=d.topic)
+    """).fetchall()
+    for row in rows:
+        notes = []
+        completed = db.execute("""
+            SELECT p.id, p.payload, p.analysis, p.basis, d.score
+            FROM decisions d JOIN papers p ON p.id=d.paper_id
+            WHERE d.run_id=? AND d.topic=? AND d.status='done'
+              AND p.analysis IS NOT NULL
+            ORDER BY d.score DESC
+        """, (row['run_id'], row['topic'])).fetchall()
+        for item in completed:
+            paper = json.loads(item['payload'])
+            notes.append({
+                'id': 'BW Article ' + item['id'],
+                'title': paper['title'],
+                'doi': paper.get('doi', ''),
+                'analysis': item['analysis'],
+                'basis': item['basis'],
+                'score': item['score'],
+            })
+        if notes:
+            db.execute('INSERT OR IGNORE INTO pending_digests VALUES (?,?,?,?)',
+                       (row['run_id'], row['topic'], names.get(row['topic'], row['topic']),
+                        json.dumps(notes, ensure_ascii=False)))
+    db.commit()
+
+
 def resume_digests(root, cfg):
     """Reprendre les synthèses en attente, sans recherche, scoring, Zotero ou PDF."""
     root = Path(root)
@@ -42,6 +80,7 @@ def resume_digests(root, cfg):
     with FileLock(str(data / 'run.lock'), timeout=0):
         db = connect(data / 'watch.db')
         try:
+            _recover_legacy_pending(db, cfg)
             pending = db.execute(
                 'SELECT run_id, topic, topic_name, notes_json FROM pending_digests ORDER BY run_id, topic'
             ).fetchall()
