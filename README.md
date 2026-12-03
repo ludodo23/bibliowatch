@@ -87,6 +87,19 @@ pdm run coverage
 
 Il est aussi possible de développer sans PDM avec `python -m pip install -e ".[dev]"` dans un environnement virtuel. **[Guide complet — développeur](docs/installation-developpeur.md)** · **[Documentation développeur en ligne](https://ludodo23.github.io/bibliowatch/installation-developpeur/)**.
 
+## Vérifier la configuration avant une veille
+
+BiblioWatch valide désormais `config/settings.yaml` **avant les recherches OpenAlex, les appels LLM et Zotero**. Pour vérifier hors réseau, depuis la racine du dépôt :
+
+```bash
+bibliowatch check-config
+# ou directement depuis un environnement virtuel Linux :
+.venv/bin/python -m bibliowatch.cli check-config
+# Windows PowerShell : .\.venv\Scripts\python.exe -m bibliowatch.cli check-config
+```
+
+La commande vérifie la syntaxe YAML, les clés obligatoires, types et bornes numériques, thèmes, sources disponibles, requêtes, identifiants uniques et paramètres Zotero / renommage PDF. En cas d'erreur, elle indique le champ concerné (par exemple `max_pdf_mb : entier attendu` ou `topics[0].threshold : entier attendu : 0 à 100`) et retourne le code de sortie **2**, sans démarrer la veille. Les commandes `run`, `resume` et `dashboard` effectuent la même vérification avant le lancement.
+
 ## Reprendre une synthèse LLM en attente
 
 En cas de quota Groq (HTTP 429) au moment de la synthèse, les analyses déjà terminées restent conservées en SQLite et la synthèse est mise en attente ; l'exécution est marquée `partial`. Après rétablissement du quota, exécuter **`bibliowatch resume`** depuis le projet (ou `python -m bibliowatch.cli resume` depuis le venv). Cette commande ne rappelle **ni OpenAlex, ni Zotero, ni les analyses d'articles** : elle ne refait que les synthèses manquantes. Elle tente également de reconstituer les synthèses absentes des anciennes exécutions `failed`/`partial` à partir des analyses et décisions déjà enregistrées. La liste est stockée dans `pending_digests` ; l'historique original conserve son statut `partial`. Les appels 429 réessayent au plus trois fois, en respectant `Retry-After` lorsque fourni. Une demande dépassant seule le quota ou des crédits épuisés déclenche une erreur immédiate. Les textes de fiche passés à la synthèse peuvent être tronqués pour limiter la taille de l'entrée ; consulter la synthèse et les fiches complètes pour toute vérification scientifique.
