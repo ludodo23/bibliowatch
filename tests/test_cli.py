@@ -13,11 +13,11 @@ def cli_root(tmp_path, monkeypatch):
     config = tmp_path / 'config'
     config.mkdir()
     (config / 'settings.yaml').write_text(
-        'logseq_pages: pages\\nlookback_days: 14\\nmax_results_per_query: 2\\n'
-        'max_llm_calls_per_run: 10\\nmax_pdf_mb: 5\\nmax_text_chars: 1000\\n'
-        'topics:\\n  - id: test\\n    name: Test\\n    question: Question ?\\n'
-        '    sources: [openalex]\\n    queries: [CFD]\\n'
-        '    threshold: 70\\n    max_selected: 2\\n', encoding='utf-8'
+        'logseq_pages: pages\nlookback_days: 14\nmax_results_per_query: 2\n'
+        'max_llm_calls_per_run: 10\nmax_pdf_mb: 5\nmax_text_chars: 1000\n'
+        'topics:\n  - id: test\n    name: Test\n    question: Question ?\n'
+        '    sources: [openalex]\n    queries: [CFD]\n'
+        '    threshold: 70\n    max_selected: 2\n', encoding='utf-8'
     )
     monkeypatch.setattr(cli, 'load_dotenv', Mock())
     return tmp_path
