@@ -4,7 +4,17 @@ from bibliowatch.naming import DEFAULT_TEMPLATE, render_filename
 from pathlib import Path
 import streamlit as st
 from bibliowatch.core import connect
-root=Path(sys.argv[1] if len(sys.argv)>1 else '.').resolve(); logo=root/'assets/bibliowatch-logo.svg'; st.set_page_config(page_title='BiblioWatch',page_icon=str(logo) if logo.exists() else '📚',layout='wide'); st.image(str(logo),width=130) if logo.exists() else None; st.title('BiblioWatch — veille scientifique'); db=connect(root/'data/watch.db')
+root = Path(sys.argv[1] if len(sys.argv) > 1 else '.').resolve()
+logo = root / 'assets/bibliowatch-logo.svg'
+st.set_page_config(
+    page_title='BiblioWatch',
+    page_icon=str(logo) if logo.exists() else '📚',
+    layout='wide',
+)
+if logo.exists():
+    st.image(str(logo), width=130)
+st.title('BiblioWatch — veille scientifique')
+db = connect(root / 'data/watch.db')
 page=st.sidebar.radio('Navigation',['Vue globale','Articles','Exécutions','Synthèses','Configuration'])
 def rows(sql,args=()): return [dict(r) for r in db.execute(sql,args)]
 if page=='Vue globale':
