@@ -38,7 +38,9 @@ flowchart TD
 
 Le site documentaire est construit automatiquement sur chaque PR et publié sur GitHub Pages après fusion dans `main` (une fois Pages activé dans les paramètres du dépôt).
 
-## Installation — utilisateurs (PDM non requis)
+## Installation
+
+### Utilisateur — pip (Docker à venir)
 
 **Python 3.11+ et `pip` suffisent.** Cloner le dépôt complet, créer un environnement virtuel et installer le paquet avec `pip install .`. **PDM est facultatif et réservé au développement.** Aucun paquet PyPI n'est annoncé pour cette version.
 
@@ -68,9 +70,22 @@ Avant le premier lancement réel, renseigner `.env` et `config/settings.yaml`. Z
 
 Pour lancer la veille sans PDM : remplacer `dashboard` par `run --dry-run` (appels LLM réels, SQLite modifiée, pas d'écriture Zotero/Logseq), puis `run` après validation. Les scripts de planification fonctionnent déjà avec `.venv`.
 
-**[Guide complet d'installation sans PDM (Windows/Linux)](docs/installation.md)** · **[Documentation en ligne](https://ludodo23.github.io/bibliowatch/installation/)**.
+**[Guide complet — utilisateur](docs/installation.md)** · **[Documentation utilisateur en ligne](https://ludodo23.github.io/bibliowatch/installation/)**.
 
-Pour contribuer seulement : `pdm sync -G dev` ou `python -m pip install -e ".[dev]"` dans un environnement virtuel.
+**Docker / Docker Compose :** futur mode d'installation utilisateur, **non implémenté dans la V1** (voir le [ticket #37](https://github.com/ludodo23/bibliowatch/issues/37)).
+
+### Développeur — PDM
+
+Pour contribuer au code, utiliser le workflow PDM et le verrou de dépendances du dépôt :
+
+```bash
+pdm sync -G dev
+pdm lock --check
+pdm run test
+pdm run coverage
+```
+
+Il est aussi possible de développer sans PDM avec `python -m pip install -e ".[dev]"` dans un environnement virtuel. **[Guide complet — développeur](docs/installation-developpeur.md)** · **[Documentation développeur en ligne](https://ludodo23.github.io/bibliowatch/installation-developpeur/)**.
 
 ## Reprendre une synthèse LLM en attente
 
