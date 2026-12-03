@@ -1,0 +1,44 @@
+name: Tests Python
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Python 3.11 / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    env:
+      PDM_IGNORE_SAVED_PYTHON: '1'
+      PDM_CHECK_UPDATE: 'false'
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+      - name: Installer Python et PDM
+        uses: pdm-project/setup-pdm@v4
+        with:
+          python-version: '3.11'
+          cache: true
+          cache-dependency-path: pdm.lock
+      - name: Vérifier la cohérence du lockfile
+        run: pdm lock --check
+      - name: Installer les dépendances verrouillées
+        run: pdm sync -G dev
+      - name: Tests unitaires
+        run: pdm run test
+      - name: Couverture (lignes et branches)
+        run: pdm run coverage

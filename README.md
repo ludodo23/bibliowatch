@@ -70,6 +70,14 @@ zotero:
 
 Variables : firstCreator, year, title, journal, doi ; options : prefix, suffix, truncate. Il s'agit d'un sous-ensemble de la syntaxe Zotero, pas du moteur natif. Le titre de la pièce jointe renommée est PDF. Les fichiers déjà importés et le cache ne sont pas renommés. Le dashboard réécrit le YAML sans conserver ses commentaires. Les secrets restent dans .env.
 
+## Intégration continue (CI)
+
+La CI GitHub Actions `.github/workflows/tests.yml` vérifie automatiquement les Pull Requests vers `main`, les commits fusionnés sur `main`, et les déclenchements manuels. Elle utilise Python **3.11** sur **Ubuntu** et **Windows**.
+
+Chaque environnement vérifie `pdm.lock` avec `pdm lock --check`, installe les dépendances de développement avec `pdm sync -G dev`, puis exécute `pdm run test` et `pdm run coverage`. Ces tests sont simulés : **aucune clé LLM ou Zotero n'est nécessaire**.
+
+Avant une fusion, vérifier que les deux jobs `Python 3.11 / ubuntu-latest` et `Python 3.11 / windows-latest` sont verts. Pour les rendre obligatoires : GitHub → Settings → Rules / Branch protection → règle sur `main` → `Require status checks to pass before merging`, sélectionner les deux jobs après leur première exécution. Le workflow de documentation est distinct : il construit le site MkDocs, sans lancer les tests Python.
+
 ## Tests et couverture
 Depuis la racine, avec PDM : `pdm sync -G dev`, puis `pdm run test` ou `pdm run coverage`.
 Avec l'environnement virtuel et l'extra `dev` installés : `pytest` ou `pytest --cov=bibliowatch --cov-branch --cov-report=term-missing`.
