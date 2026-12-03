@@ -6,9 +6,10 @@ import streamlit as st
 from bibliowatch.core import connect
 root = Path(sys.argv[1] if len(sys.argv) > 1 else '.').resolve()
 logo = root / 'assets/bibliowatch-logo.svg'
+favicon = root / 'assets/bibliowatch-favicon.svg'
 st.set_page_config(
     page_title='BiblioWatch',
-    page_icon=str(logo) if logo.exists() else '📚',
+    page_icon=str(favicon) if favicon.exists() else '📚',
     layout='wide',
 )
 if logo.exists():

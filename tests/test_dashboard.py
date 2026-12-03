@@ -71,7 +71,7 @@ def test_dashboard_displays_logo_without_exposing_return_value(tmp_path, render_
     ui = render_dashboard('Vue globale')
 
     ui.set_page_config.assert_called_once_with(
-        page_title='BiblioWatch', page_icon=str(logo), layout='wide'
+        page_title='BiblioWatch', page_icon='📚', layout='wide'
     )
     ui.image.assert_called_once_with(str(logo), width=130)
     ui.write.assert_not_called()
@@ -84,3 +84,32 @@ def test_dashboard_without_logo_uses_fallback_icon(render_dashboard):
         page_title='BiblioWatch', page_icon='📚', layout='wide'
     )
     ui.image.assert_not_called()
+
+def test_dashboard_uses_separate_favicon_and_header_logo(tmp_path, render_dashboard):
+    assets = tmp_path / 'assets'
+    assets.mkdir()
+    logo = assets / 'bibliowatch-logo.svg'
+    favicon = assets / 'bibliowatch-favicon.svg'
+    logo.write_text('<svg xmlns="http://www.w3.org/2000/svg"/>', encoding='utf-8')
+    favicon.write_text('<svg xmlns="http://www.w3.org/2000/svg"/>', encoding='utf-8')
+
+    ui = render_dashboard('Vue globale')
+
+    ui.set_page_config.assert_called_once_with(
+        page_title='BiblioWatch', page_icon=str(favicon), layout='wide'
+    )
+    ui.image.assert_called_once_with(str(logo), width=130)
+
+
+def test_dashboard_favicon_missing_falls_back_to_emoji(tmp_path, render_dashboard):
+    assets = tmp_path / 'assets'
+    assets.mkdir()
+    logo = assets / 'bibliowatch-logo.svg'
+    logo.write_text('<svg xmlns="http://www.w3.org/2000/svg"/>', encoding='utf-8')
+
+    ui = render_dashboard('Vue globale')
+
+    ui.set_page_config.assert_called_once_with(
+        page_title='BiblioWatch', page_icon='📚', layout='wide'
+    )
+    ui.image.assert_called_once_with(str(logo), width=130)
