@@ -8,7 +8,6 @@ site_dir: site
 theme:
   name: material
   language: fr
-  logo: ../assets/bibliowatch-favicon.svg
   features:
     - navigation.sections
     - navigation.top
