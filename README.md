@@ -1,5 +1,8 @@
 # BiblioWatch V1
 
+![Logo BiblioWatch](assets/bibliowatch-logo.svg)
+
+
 Veille scientifique autonome, sans MCP ni abonnement scientifique obligatoire. Python 3.11+, Windows/Linux. Sources OpenAlex et Europe PMC. LLM compatible OpenAI (dont Ollama), Zotero Web API, Logseq sur fichiers Markdown, SQLite, dashboard Streamlit local.
 
 ## Licence
