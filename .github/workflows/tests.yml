@@ -42,3 +42,37 @@ jobs:
         run: pdm run test
       - name: Couverture (lignes et branches)
         run: pdm run coverage
+
+  install-pip:
+    name: Installation pip / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            python: .venv/bin/python
+          - os: windows-latest
+            python: .venv/Scripts/python.exe
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+      - name: Installer Python 3.11 sans PDM
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Créer un environnement virtuel standard
+        run: python -m venv .venv
+      - name: Installer le paquet avec pip (sans extras dev)
+        run: ./"${{ matrix.python }}" -m pip install .
+      - name: Vérifier les dépendances
+        run: ./"${{ matrix.python }}" -m pip check
+      - name: Vérifier le point d'entrée CLI installé
+        run: ./"${{ matrix.python }}" -m bibliowatch.cli --help
+      - name: Vérifier la version du paquet et le script CLI
+        run: |
+          ./"${{ matrix.python }}" -c "from importlib.metadata import version; assert version('bibliowatch')"
+          ./"${{ matrix.python }}" -c "from importlib.metadata import distribution; assert any(e.name == 'bibliowatch' for e in distribution('bibliowatch').entry_points)"
