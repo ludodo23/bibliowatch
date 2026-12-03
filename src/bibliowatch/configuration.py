@@ -1,0 +1,116 @@
+"""Validation explicite de config/settings.yaml, sans appel réseau."""
+
+from pathlib import Path
+import re
+
+import yaml
+
+from .naming import naming_settings
+from .sources import SOURCES
+
+
+class ConfigurationError(ValueError):
+    """Paramètre de configuration manquant ou invalide."""
+
+
+def _fail(path, reason):
+    raise ConfigurationError(f'{path} : {reason}')
+
+
+def _mapping(value, path):
+    if not isinstance(value, dict):
+        _fail(path, 'objet YAML attendu')
+    return value
+
+
+def _text(value, path):
+    if not isinstance(value, str) or not value.strip():
+        _fail(path, 'texte non vide attendu')
+    return value
+
+
+def _number(value, path, *, minimum=0, maximum=None):
+    if type(value) is not int:
+        _fail(path, 'entier attendu')
+    if value < minimum or (maximum is not None and value > maximum):
+        interval = f'{minimum} à {maximum}' if maximum is not None else f'au moins {minimum}'
+        _fail(path, f'entier attendu : {interval}')
+    return value
+
+
+def _string_list(value, path, *, required=False):
+    if not isinstance(value, list):
+        _fail(path, 'liste attendue')
+    if required and not value:
+        _fail(path, 'liste non vide attendue')
+    for index, item in enumerate(value):
+        _text(item, f'{path}[{index}]')
+    return value
+
+
+def validate_config(config):
+    """Valider les champs utilisés par pipeline, CLI et Zotero.
+
+    Ne modifie pas le YAML fourni : les valeurs optionnelles restent prises
+    en charge par les valeurs par défaut déjà codées dans les services.
+    """
+    cfg = _mapping(config, 'config/settings.yaml')
+    _text(cfg.get('logseq_pages'), 'logseq_pages')
+    for key in ('lookback_days', 'max_results_per_query', 'max_llm_calls_per_run',
+                'max_pdf_mb', 'max_text_chars'):
+        _number(cfg.get(key), key, minimum=1)
+
+    topics = cfg.get('topics')
+    if not isinstance(topics, list) or not topics:
+        _fail('topics', 'liste non vide attendue')
+    seen = set()
+    for i, raw in enumerate(topics):
+        path = f'topics[{i}]'
+        topic = _mapping(raw, path)
+        topic_id = _text(topic.get('id'), f'{path}.id')
+        if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]*', topic_id):
+            _fail(f'{path}.id', 'utiliser uniquement lettres, chiffres, _ ou -')
+        if topic_id in seen:
+            _fail(f'{path}.id', f'identifiant dupliqué : {topic_id}')
+        seen.add(topic_id)
+        _text(topic.get('name'), f'{path}.name')
+        _text(topic.get('question'), f'{path}.question')
+        if type(topic.get('enabled', True)) is not bool:
+            _fail(f'{path}.enabled', 'booléen attendu')
+        sources = _string_list(topic.get('sources'), f'{path}.sources', required=True)
+        for j, source in enumerate(sources):
+            if source not in SOURCES:
+                _fail(f'{path}.sources[{j}]',
+                      'source inconnue (possibles : ' + ', '.join(sorted(SOURCES)) + ')')
+        _string_list(topic.get('queries'), f'{path}.queries', required=True)
+        _number(topic.get('threshold'), f'{path}.threshold', minimum=0, maximum=100)
+        _number(topic.get('max_selected'), f'{path}.max_selected', minimum=1)
+        for key in ('inclusion', 'exclusion'):
+            if key in topic:
+                _string_list(topic[key], f'{path}.{key}')
+
+    if 'zotero' in cfg:
+        zotero = _mapping(cfg['zotero'], 'zotero')
+        if 'attachment_mode' in zotero and zotero['attachment_mode'] not in (
+            'remote', 'local', 'none'
+        ):
+            _fail('zotero.attachment_mode', 'valeur attendue : remote, local ou none')
+        try:
+            naming_settings(zotero)
+        except (ValueError, TypeError, AttributeError) as exc:
+            _fail('zotero.pdf_naming', str(exc))
+    return cfg
+
+
+def load_config(path):
+    """Charger et valider le YAML, avec un message localisable en cas d'erreur."""
+    path = Path(path)
+    try:
+        data = yaml.safe_load(path.read_text(encoding='utf-8'))
+    except OSError as exc:
+        raise ConfigurationError(f'{path} : fichier introuvable ou inaccessible') from exc
+    except yaml.YAMLError as exc:
+        location = getattr(exc, 'problem_mark', None)
+        line = f' ligne {location.line + 1}' if location else ''
+        raise ConfigurationError(f'{path} : syntaxe YAML invalide{line}') from exc
+    return validate_config(data)
