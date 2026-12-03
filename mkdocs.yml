@@ -13,7 +13,9 @@ theme:
     - navigation.top
 nav:
   - Accueil: index.md
-  - Installation sans PDM: installation.md
+  - Installation:
+      - Utilisateur (pip, Docker à venir): installation.md
+      - Développeur (PDM): installation-developpeur.md
   - Architecture V1: architecture.md
   - Séquence des appels: sequence.md
   - Exploitation et publication: exploitation.md
