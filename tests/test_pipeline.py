@@ -150,7 +150,7 @@ def test_failed_digest_is_persisted_and_resumed_without_reanalysis(
     llm, zotero = fake_services
     paper = Paper('Étude résiliente', doi='10.1/keep')
     llm.score.return_value = (95, 'Pertinent')
-    llm.ask.side_effect = RuntimeError('429 quota atteint')
+    llm.ask.side_effect = ['Analyse de test', RuntimeError('429 quota atteint')]
     monkeypatch.setitem(pipeline.SOURCES, 'fake', lambda *args: [paper])
 
     assert pipeline.run(tmp_path, pipeline_config) == 'partial'
@@ -158,7 +158,7 @@ def test_failed_digest_is_persisted_and_resumed_without_reanalysis(
         assert db.execute('SELECT status FROM runs').fetchone()[0] == 'partial'
         assert db.execute('SELECT count(*) FROM pending_digests').fetchone()[0] == 1
         assert db.execute('SELECT count(*) FROM digests').fetchone()[0] == 0
-        assert db.execute('SELECT analysis FROM papers').fetchone()[0] == 'Synthèse de test'
+        assert db.execute('SELECT analysis FROM papers').fetchone()[0] == 'Analyse de test'
         assert db.execute('SELECT status FROM decisions').fetchone()[0] == 'done'
     assert len(list((tmp_path / 'pages').glob('BW Article*.md'))) == 1
 
@@ -189,7 +189,7 @@ def test_failed_resume_keeps_pending_digest(tmp_path, monkeypatch, pipeline_conf
     llm, _ = fake_services
     paper = Paper('Étude')
     llm.score.return_value = (99, 'Pertinent')
-    llm.ask.side_effect = RuntimeError('429')
+    llm.ask.side_effect = ['Analyse de test', RuntimeError('429'), RuntimeError('429')]
     monkeypatch.setitem(pipeline.SOURCES, 'fake', lambda *args: [paper])
 
     assert pipeline.run(tmp_path, pipeline_config) == 'partial'
