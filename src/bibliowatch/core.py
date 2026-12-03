@@ -55,7 +55,11 @@ def connect(path):
     CREATE TABLE IF NOT EXISTS papers(id TEXT PRIMARY KEY, payload TEXT, zotero_key TEXT, analysis TEXT, basis TEXT);
     CREATE TABLE IF NOT EXISTS decisions(run_id INTEGER, topic TEXT, paper_id TEXT, score INTEGER, reason TEXT, status TEXT, error TEXT, PRIMARY KEY(run_id,topic,paper_id));
     CREATE TABLE IF NOT EXISTS events(run_id INTEGER, at TEXT, message TEXT);
-    CREATE TABLE IF NOT EXISTS digests(run_id INTEGER, topic TEXT, path TEXT, PRIMARY KEY(run_id,topic));''')
+    CREATE TABLE IF NOT EXISTS digests(run_id INTEGER, topic TEXT, path TEXT, PRIMARY KEY(run_id,topic));
+    CREATE TABLE IF NOT EXISTS pending_digests(
+        run_id INTEGER, topic TEXT, topic_name TEXT, notes_json TEXT,
+        PRIMARY KEY(run_id,topic)
+    );''')
     return db
 
 def write_note(directory, name, content):
