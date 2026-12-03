@@ -204,3 +204,42 @@ def test_compact_digest_preserves_ids_and_limits_analysis():
     assert all(original['id'] == reduced['id'] for original, reduced in zip(data, compact))
     assert all(original['title'] == reduced['title'] for original, reduced in zip(data, compact))
     assert all(len(entry['analysis']) <= 1050 for entry in compact)
+
+
+def test_resume_recovers_digest_from_legacy_failed_run(
+    tmp_path, monkeypatch, pipeline_config, fake_services
+):
+    """Ancienne V1 : analyses/décisions présentes, synthèse absente."""
+    llm, zotero = fake_services
+    paper = Paper('Ancienne étude', doi='10.1/legacy')
+    from dataclasses import asdict
+    import json
+    from bibliowatch.core import now
+    with closing(connect(tmp_path / 'data/watch.db')) as db:
+        db.execute(
+            "INSERT INTO runs (id, started, ended, status) VALUES (?,?,?,?)",
+            (7, now(), now(), 'failed'),
+        )
+        db.execute(
+            'INSERT INTO papers (id, payload, analysis, basis) VALUES (?,?,?,?)',
+            (paper.key, json.dumps(asdict(paper)), 'Fiche existante', 'abstract'),
+        )
+        db.execute(
+            'INSERT INTO decisions (run_id, topic, paper_id, score, reason, status, error) '
+            'VALUES (?,?,?,?,?,?,?)',
+            (7, 'test', paper.key, 95, 'Pertinent', 'done', ''),
+        )
+        db.commit()
+
+    llm.ask.return_value = 'Synthèse ancienne reconstituée'
+    assert pipeline.resume_digests(tmp_path, pipeline_config) == 'success'
+    llm.score.assert_not_called()
+    zotero.import_paper.assert_not_called()
+
+    with closing(connect(tmp_path / 'data/watch.db')) as db:
+        assert db.execute('SELECT count(*) FROM pending_digests').fetchone()[0] == 0
+        assert db.execute('SELECT run_id FROM digests').fetchone()[0] == 7
+    llm.ask.assert_called_once()
+    notes = llm.ask.call_args.args[1]
+    assert notes[0]['title'] == paper.title
+    assert notes[0]['analysis'] == 'Fiche existante'
