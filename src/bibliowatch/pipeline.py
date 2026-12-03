@@ -7,6 +7,65 @@ from .core import connect,now,dedup,write_note,bullets
 from .sources import SOURCES
 from .services import LLM,Zotero,fetch_pdf,ZoteroWriteError
 
+DIGEST_INSTRUCTION = 'Synthèse transversale: convergences, divergences, limites, pistes. Utilise uniquement les fiches fournies et leurs identifiants.'
+
+
+def compact_digest_notes(notes, max_chars=12000):
+    """Limiter la taille par fiche en conservant titre et identifiant."""
+    budget = max(250, (max_chars - 1500) // max(1, len(notes)))
+    return [
+        {**note, 'analysis': str(note.get('analysis', ''))[:budget]}
+        for note in notes
+    ]
+
+
+def _write_digest(db, root, cfg, llm, run_id, topic_id, topic_name, notes):
+    """La tâche demeure dans SQLite si l'appel LLM ou l'écriture échoue."""
+    digest = llm.ask(DIGEST_INSTRUCTION, compact_digest_notes(notes)) if notes else 'Aucun article analysé pour cette exécution.'
+    started = db.execute('SELECT substr(started,1,10) FROM runs WHERE id=?', (run_id,)).fetchone()[0]
+    week = date.fromisoformat(started).isocalendar()
+    name = f"BW {week.year}-W{week.week:02d} {topic_id} run-{run_id}"
+    path = write_note(root / cfg['logseq_pages'], name,
+                      f'- Thème: {topic_name}\n- Articles analysés: {len(notes)}\n'
+                      + bullets(digest) + '\n'
+                      + ''.join(f'- [[{n["id"]}]] — {n["title"]}\n' for n in notes))
+    db.execute('INSERT OR REPLACE INTO digests VALUES (?,?,?)', (run_id, topic_id, str(path)))
+    db.execute('DELETE FROM pending_digests WHERE run_id=? AND topic=?', (run_id, topic_id))
+    db.commit()
+
+
+def resume_digests(root, cfg):
+    """Reprendre les synthèses en attente, sans recherche, scoring, Zotero ou PDF."""
+    root = Path(root)
+    data = root / 'data'
+    data.mkdir(exist_ok=True)
+    with FileLock(str(data / 'run.lock'), timeout=0):
+        db = connect(data / 'watch.db')
+        try:
+            pending = db.execute(
+                'SELECT run_id, topic, topic_name, notes_json FROM pending_digests ORDER BY run_id, topic'
+            ).fetchall()
+            if not pending:
+                return 'success'
+            llm = LLM(cfg['max_llm_calls_per_run'])
+            failures = 0
+            for row in pending:
+                try:
+                    _write_digest(db, root, cfg, llm, row['run_id'], row['topic'],
+                                  row['topic_name'], json.loads(row['notes_json']))
+                    db.execute('INSERT INTO events VALUES (?,?,?)',
+                               (row['run_id'], now(), 'Synthèse reprise avec succès'))
+                    db.commit()
+                except Exception as error:
+                    failures += 1
+                    db.execute('INSERT INTO events VALUES (?,?,?)',
+                               (row['run_id'], now(), 'Synthèse toujours en attente : ' + type(error).__name__))
+                    db.commit()
+            return 'partial' if failures else 'success'
+        finally:
+            db.close()
+
+
 def run(root,cfg,dry=False):
     root=Path(root); data=root/'data'; data.mkdir(exist_ok=True)
     with FileLock(str(data/'run.lock'),timeout=0):
@@ -78,9 +137,16 @@ def run(root,cfg,dry=False):
                             print(f'Missing key: {e!s}', flush=True)
                         errors.append(type(e).__name__); db.execute("UPDATE decisions SET status='error',error=? WHERE run_id=? AND topic=? AND paper_id=?",(detail,rid,t['id'],p.key)); db.commit(); event(f'Article {p.key}: {detail}')
                 if not dry:
-                    digest=llm.ask('Synthèse transversale: convergences, divergences, limites, pistes. Utilise uniquement les fiches fournies et leurs identifiants.',notes) if notes else 'Aucun article analysé pour cette exécution.'
-                    week=date.today().isocalendar(); name=f"BW {week.year}-W{week.week:02d} {t['id']} run-{rid}"
-                    path=write_note(root/cfg['logseq_pages'],name,f'- Thème: {t["name"]}\n- Articles analysés: {len(notes)}\n'+bullets(digest)+'\n'+''.join(f'- [[{n["id"]}]] — {n["title"]}\n' for n in notes)); db.execute('INSERT INTO digests VALUES (?,?,?)',(rid,t['id'],str(path))); db.commit()
+                    # Persister l'entrée avant l'appel LLM : une erreur 429
+                    # ne supprime pas les fiches déjà réalisées.
+                    db.execute('INSERT OR REPLACE INTO pending_digests VALUES (?,?,?,?)',
+                               (rid, t['id'], t['name'], json.dumps(notes, ensure_ascii=False)))
+                    db.commit()
+                    try:
+                        _write_digest(db, root, cfg, llm, rid, t['id'], t['name'], notes)
+                    except Exception as error:
+                        errors.append(type(error).__name__)
+                        event(f'{t["id"]}: synthèse en attente ({type(error).__name__}); utiliser bibliowatch resume')
                 event(f'{t["id"]}: {len(candidates)} résultats, {len(selected)} sélectionnés, {len(notes)} analysés')
             status='partial' if errors else ('dry-run' if dry else 'success')
         except KeyboardInterrupt: status='interrupted'; raise
