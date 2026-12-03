@@ -26,7 +26,7 @@ def _retry_delay(error, attempt):
                 return max(0.0, min(30.0, (dt - datetime.now(timezone.utc)).total_seconds()))
             except (TypeError, ValueError, OverflowError):
                 pass
-    match = re.search(r'(?:try again|retry) in\\s+(\\d+(?:\\.\\d+)?)\\s*(?:s|seconds?)', str(error), re.I)
+    match = re.search(r'(?:try again|retry) in\s+(\d+(?:\.\d+)?)\s*(?:s|seconds?)', str(error), re.I)
     if match:
         return min(30.0, float(match.group(1)))
     return min(30.0, 2 ** attempt)
@@ -38,8 +38,8 @@ def _quota_kind(error):
     if any(term in message for term in ('insufficient_quota', 'billing', 'quota exceeded', 'credits exhausted', 'out of credits')):
         return 'durable'
     # Exemple Groq : « Limit 8000, Used 2107, Requested 6556 » est temporaire.
-    limit = re.search(r'limit[:\\s]+([\\d,]+)', message)
-    requested = re.search(r'requested[:\\s]+([\\d,]+)', message)
+    limit = re.search(r'limit[:\s]+([\d,]+)', message)
+    requested = re.search(r'requested[:\s]+([\d,]+)', message)
     if limit and requested and int(requested.group(1).replace(',', '')) > int(limit.group(1).replace(',', '')):
         return 'prompt'
     if any(term in message for term in ('request too large', 'tokens per request', 'context length exceeded')):
