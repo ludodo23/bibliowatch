@@ -6,7 +6,8 @@ Cette documentation porte sur la **V1 telle qu'implémentée** et non sur les fo
 
 ## Installation
 
-- [Installer sans PDM (Windows / Linux)](installation.md) : installation standard avec pip et environnement virtuel.
+- **[Utilisateur](installation.md)** — installation avec pip sur Windows/Linux, Docker prévu ultérieurement (non disponible en V1).
+- **[Développeur](installation-developpeur.md)** — environnement PDM, tests, couverture et contribution (alternative pip éditable).
 
 ## Explorer les flux
 
