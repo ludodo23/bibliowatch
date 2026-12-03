@@ -82,10 +82,10 @@ Les métadonnées sont importées via l'API distante. Pour les fichiers, choisir
 Pour le mode local, ouvrir Zotero Desktop, activer son API locale dans les paramètres avancés et configurer WebDAV dans Zotero. Vérifier l'accès à http://localhost:23119/api/users/0/items. Avec Pyzotero 1.17, demander une autorisation persistante :
 
 ```sh
-pdm run python -c "from pyzotero import Zotero; print(Zotero('0','user',local=True).authorize_local('BiblioWatch'))"
+.venv/bin/python -c "from pyzotero import Zotero; print(Zotero('0','user',local=True).authorize_local('BiblioWatch'))"
 ```
 
-Choisir l'autorisation permanente et copier la clé retournée dans `ZOTERO_LOCAL_API_KEY` dans .env (ne pas partager la sortie). Synchroniser les métadonnées avant l'import local. Zotero gère lui-même la synchronisation WebDAV. Si Zotero est fermé ou si le parent n'est pas encore synchronisé, les PDF restent dans data/pdf et sont retentés à la prochaine veille. Les PDF déjà présents sont ignorés.
+Sous Windows PowerShell, remplacer `.venv/bin/python` par `.\.venv\Scripts\python.exe`. Choisir l'autorisation permanente et copier la clé retournée dans `ZOTERO_LOCAL_API_KEY` dans .env (ne pas partager la sortie). Synchroniser les métadonnées avant l'import local. Zotero gère lui-même la synchronisation WebDAV. Si Zotero est fermé ou si le parent n'est pas encore synchronisé, les PDF restent dans data/pdf et sont retentés à la prochaine veille. Les PDF déjà présents sont ignorés.
 
 Dans le dashboard, activer le renommage local et personnaliser le modèle, par défaut :
 
@@ -100,6 +100,9 @@ zotero:
 Variables : firstCreator, year, title, journal, doi ; options : prefix, suffix, truncate. Il s'agit d'un sous-ensemble de la syntaxe Zotero, pas du moteur natif. Le titre de la pièce jointe renommée est PDF. Les fichiers déjà importés et le cache ne sont pas renommés. Le dashboard réécrit le YAML sans conserver ses commentaires. Les secrets restent dans .env.
 
 ## Intégration continue (CI)
+
+La CI comporte également un job indépendant **Installation pip**, exécuté sur Windows et Ubuntu, qui installe la version utilisateur sans PDM ni extras de développement, vérifie les dépendances avec `pip check` et la CLI avec `python -m bibliowatch.cli --help`.
+
 
 La CI GitHub Actions `.github/workflows/tests.yml` vérifie automatiquement les Pull Requests vers `main`, les commits fusionnés sur `main`, et les déclenchements manuels. Elle utilise Python **3.11** sur **Ubuntu** et **Windows**.
 
