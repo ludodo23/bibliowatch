@@ -2,6 +2,10 @@
 
 Veille scientifique autonome, sans MCP ni abonnement scientifique obligatoire. Python 3.11+, Windows/Linux. Sources OpenAlex et Europe PMC. LLM compatible OpenAI (dont Ollama), Zotero Web API, Logseq sur fichiers Markdown, SQLite, dashboard Streamlit local.
 
+## Licence
+
+BiblioWatch est distribué sous licence **CeCILL-C version 1.0**, comme [SINN](https://github.com/ludodo23/SINN). Lire les textes officiels complets : [LICENSE.fr](LICENSE.fr) et [LICENSE.en](LICENSE.en). Les dépendances tierces conservent leurs licences respectives.
+
 ## Installation
 Ouvrir ce dossier dans VS Code. Linux : `python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'` puis `source .venv/bin/activate`. Windows PowerShell : `python -m venv .venv` puis `.\.venv\Scripts\python.exe -m pip install -e '.[dev]'` et `.\.venv\Scripts\Activate.ps1` (ou utiliser directement le python du venv).
 Copier `.env.example` vers `.env`, renseigner les clés. Zotero : https://www.zotero.org/settings/keys (lecture et écriture). OpenAlex : https://openalex.org/. LLM : clé API et modèle réellement disponible; abonnement ChatGPT distinct. Ollama : URL http://localhost:11434/v1, clé ollama, modèle installé. Ne jamais commiter .env.
