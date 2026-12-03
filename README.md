@@ -4,7 +4,7 @@ Veille scientifique autonome, sans MCP ni abonnement scientifique obligatoire. P
 
 ## Licence
 
-BiblioWatch est distribué sous licence **CeCILL-C version 1.0**, comme [SINN](https://github.com/ludodo23/SINN). Lire les textes officiels complets : [LICENSE.fr](LICENSE.fr) et [LICENSE.en](LICENSE.en). Les dépendances tierces conservent leurs licences respectives.
+BiblioWatch est distribué sous licence **CeCILL-C version 1.0**. Lire les textes officiels complets : [LICENSE.fr](LICENSE.fr) et [LICENSE.en](LICENSE.en). Les dépendances tierces conservent leurs licences respectives.
 
 ## Installation
 Ouvrir ce dossier dans VS Code. Linux : `python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'` puis `source .venv/bin/activate`. Windows PowerShell : `python -m venv .venv` puis `.\.venv\Scripts\python.exe -m pip install -e '.[dev]'` et `.\.venv\Scripts\Activate.ps1` (ou utiliser directement le python du venv).
