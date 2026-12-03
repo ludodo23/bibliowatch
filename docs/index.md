@@ -4,6 +4,10 @@ BiblioWatch est une application Python de veille bibliographique scientifique, a
 
 Cette documentation porte sur la **V1 telle qu'implémentée** et non sur les fonctions prévues de la roadmap.
 
+## Installation
+
+- [Installer sans PDM (Windows / Linux)](installation.md) : installation standard avec pip et environnement virtuel.
+
 ## Explorer les flux
 
 - [Architecture et responsabilités](architecture.md) : où circulent les données, quelles API sont contactées et où sont stockés les résultats.

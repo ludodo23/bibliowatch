@@ -38,10 +38,39 @@ flowchart TD
 
 Le site documentaire est construit automatiquement sur chaque PR et publié sur GitHub Pages après fusion dans `main` (une fois Pages activé dans les paramètres du dépôt).
 
-## Installation
-Ouvrir ce dossier dans VS Code. Linux : `python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'` puis `source .venv/bin/activate`. Windows PowerShell : `python -m venv .venv` puis `.\.venv\Scripts\python.exe -m pip install -e '.[dev]'` et `.\.venv\Scripts\Activate.ps1` (ou utiliser directement le python du venv).
-Copier `.env.example` vers `.env`, renseigner les clés. Zotero : https://www.zotero.org/settings/keys (lecture et écriture). OpenAlex : https://openalex.org/. LLM : clé API et modèle réellement disponible; abonnement ChatGPT distinct. Ollama : URL http://localhost:11434/v1, clé ollama, modèle installé. Ne jamais commiter .env.
-Modifier config/settings.yaml : thèmes, requêtes, critères, seuil, nombre maximal d'articles, dossier pages Logseq (chemin absolu ou relatif au projet). Utiliser un graphe de test et une bibliothèque Zotero de test avant production.
+## Installation — utilisateurs (PDM non requis)
+
+**Python 3.11+ et `pip` suffisent.** Cloner le dépôt complet, créer un environnement virtuel et installer le paquet avec `pip install .`. **PDM est facultatif et réservé au développement.** Aucun paquet PyPI n'est annoncé pour cette version.
+
+**Windows PowerShell** — exécution directe, sans activation du venv :
+
+```powershell
+git clone https://github.com/ludodo23/bibliowatch.git
+cd bibliowatch
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install .
+Copy-Item .env.example .env
+.\.venv\Scripts\python.exe -m bibliowatch.cli dashboard
+```
+
+**Linux** :
+
+```bash
+git clone https://github.com/ludodo23/bibliowatch.git
+cd bibliowatch
+python3 -m venv .venv
+.venv/bin/python -m pip install .
+cp .env.example .env
+.venv/bin/python -m bibliowatch.cli dashboard
+```
+
+Avant le premier lancement réel, renseigner `.env` et `config/settings.yaml`. Zotero : https://www.zotero.org/settings/keys ; LLM : modèle et clé API réellement disponibles (ou Ollama sur `http://localhost:11434/v1`). Ne jamais commiter `.env`. Tester d'abord avec un graphe Logseq et une bibliothèque Zotero de test.
+
+Pour lancer la veille sans PDM : remplacer `dashboard` par `run --dry-run` (appels LLM réels, SQLite modifiée, pas d'écriture Zotero/Logseq), puis `run` après validation. Les scripts de planification fonctionnent déjà avec `.venv`.
+
+**[Guide complet d'installation sans PDM (Windows/Linux)](docs/installation.md)** · **[Documentation en ligne](https://ludodo23.github.io/bibliowatch/installation/)**.
+
+Pour contribuer seulement : `pdm sync -G dev` ou `python -m pip install -e ".[dev]"` dans un environnement virtuel.
 
 ## Commandes
 Depuis la racine : `bibliowatch run --dry-run` (appels LLM réels, écrit historique SQLite mais pas Zotero/Logseq), `bibliowatch run`, `bibliowatch dashboard`, `pytest -q`. Option `--root /chemin/projet` si lancé ailleurs. Dashboard sur http://127.0.0.1:8501. Configuration générale modifiable dans YAML ; les paramètres Zotero sont également éditables dans le dashboard. Les synthèses sont par thème et exécution, datées de la semaine ISO.
@@ -53,10 +82,10 @@ Les métadonnées sont importées via l'API distante. Pour les fichiers, choisir
 Pour le mode local, ouvrir Zotero Desktop, activer son API locale dans les paramètres avancés et configurer WebDAV dans Zotero. Vérifier l'accès à http://localhost:23119/api/users/0/items. Avec Pyzotero 1.17, demander une autorisation persistante :
 
 ```sh
-pdm run python -c "from pyzotero import Zotero; print(Zotero('0','user',local=True).authorize_local('BiblioWatch'))"
+.venv/bin/python -c "from pyzotero import Zotero; print(Zotero('0','user',local=True).authorize_local('BiblioWatch'))"
 ```
 
-Choisir l'autorisation permanente et copier la clé retournée dans `ZOTERO_LOCAL_API_KEY` dans .env (ne pas partager la sortie). Synchroniser les métadonnées avant l'import local. Zotero gère lui-même la synchronisation WebDAV. Si Zotero est fermé ou si le parent n'est pas encore synchronisé, les PDF restent dans data/pdf et sont retentés à la prochaine veille. Les PDF déjà présents sont ignorés.
+Sous Windows PowerShell, remplacer `.venv/bin/python` par `.\.venv\Scripts\python.exe`. Choisir l'autorisation permanente et copier la clé retournée dans `ZOTERO_LOCAL_API_KEY` dans .env (ne pas partager la sortie). Synchroniser les métadonnées avant l'import local. Zotero gère lui-même la synchronisation WebDAV. Si Zotero est fermé ou si le parent n'est pas encore synchronisé, les PDF restent dans data/pdf et sont retentés à la prochaine veille. Les PDF déjà présents sont ignorés.
 
 Dans le dashboard, activer le renommage local et personnaliser le modèle, par défaut :
 
@@ -71,6 +100,9 @@ zotero:
 Variables : firstCreator, year, title, journal, doi ; options : prefix, suffix, truncate. Il s'agit d'un sous-ensemble de la syntaxe Zotero, pas du moteur natif. Le titre de la pièce jointe renommée est PDF. Les fichiers déjà importés et le cache ne sont pas renommés. Le dashboard réécrit le YAML sans conserver ses commentaires. Les secrets restent dans .env.
 
 ## Intégration continue (CI)
+
+La CI comporte également un job indépendant **Installation pip**, exécuté sur Windows et Ubuntu, qui installe la version utilisateur sans PDM ni extras de développement, vérifie les dépendances avec `pip check` et la CLI avec `python -m bibliowatch.cli --help`.
+
 
 La CI GitHub Actions `.github/workflows/tests.yml` vérifie automatiquement les Pull Requests vers `main`, les commits fusionnés sur `main`, et les déclenchements manuels. Elle utilise Python **3.11** sur **Ubuntu** et **Windows**.
 
