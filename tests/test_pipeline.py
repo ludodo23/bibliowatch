@@ -298,3 +298,26 @@ def test_quota_during_scoring_stops_further_llm_requests_and_marks_partial(
         assert db.execute('SELECT status FROM runs').fetchone()[0] == 'partial'
         events = [row['message'] for row in db.execute('SELECT message FROM events')]
         assert any('scoring arrêté après quota' in item for item in events)
+
+
+def test_pipeline_one_article_accepts_partial_json_without_extra_digest_call(
+    tmp_path, monkeypatch, pipeline_config, fake_services
+):
+    llm, zotero = fake_services
+    llm.score.return_value = (90, 'Pertinent')
+    llm.ask.side_effect = None
+    llm.ask.return_value = json.dumps({
+        'objectif': {'affirmation': 'Données DNS filtrées', 'passage_id': 'P1'},
+    })
+    paper = Paper('Étude LES 2D')
+    monkeypatch.setitem(pipeline.SOURCES, 'fake', lambda *args: [paper])
+
+    assert pipeline.run(tmp_path, pipeline_config) == 'success'
+    llm.ask.assert_called_once()
+    content = (tmp_path / 'pages' / ('BW Article ' + paper.key + '.md')).read_text(encoding='utf-8')
+    assert 'Données DNS filtrées' in content
+    assert 'Source' in content
+    digest = next((tmp_path / 'pages').glob('BW 2*.md')).read_text(encoding='utf-8')
+    assert 'Synthèse individuelle' in digest
+    with closing(connect(tmp_path / 'data/watch.db')) as db:
+        assert db.execute('SELECT status FROM decisions').fetchone()[0] == 'done'
