@@ -6,7 +6,7 @@ from filelock import FileLock
 from .core import connect,now,dedup,write_note
 from .sources import SOURCES
 from .services import LLM,Zotero,fetch_pdf,ZoteroWriteError,LLMQuotaError
-from .scientific import (ANALYSIS_INSTRUCTION, DIGEST_INSTRUCTION, verified_analysis,
+from .scientific import (ANALYSIS_INSTRUCTION, DIGEST_INSTRUCTION, source_passages, verified_analysis,
                          render_article, parse_digest, render_digest)
 
 def compact_digest_notes(notes, max_chars=12000):
@@ -258,11 +258,14 @@ def run(root,cfg,dry=False):
                             except (ValueError,TypeError):
                                 cached=None
                         if cached is None:
+                            excerpts=source_passages(text)
                             raw=llm.ask(ANALYSIS_INSTRUCTION,{
-                                'title':p.title, 'basis':basis, 'text':text,
+                                'title':p.title, 'basis':basis, 'passages':[
+                                    {'id':item['id'],'texte':item['texte']} for item in excerpts
+                                ],
                                 'partial_source':('tronqué' in basis or 'abstract' in basis.lower()),
                             })
-                            verified=verified_analysis(raw,text)
+                            verified=verified_analysis(raw,text,passages=excerpts)
                             cached={'schema':2,'source_hash':source_hash,'verified':verified}
                         else:
                             verified=cached['verified']
