@@ -6,8 +6,9 @@ from filelock import FileLock
 from .core import connect,now,dedup,write_note,bullets
 from .sources import SOURCES
 from .services import LLM,Zotero,fetch_pdf,ZoteroWriteError,LLMQuotaError
-
-DIGEST_INSTRUCTION = 'Synthèse transversale: convergences, divergences, limites, pistes. Utilise uniquement les fiches fournies et leurs identifiants.'
+from .scientific import (ANALYSIS_INSTRUCTION, DIGEST_INSTRUCTION,
+                         validate_analysis, validate_digest, stored_analysis,
+                         render_article, render_digest, ScientificOutputError)
 
 
 def compact_digest_notes(notes, max_chars=12000):
@@ -21,14 +22,15 @@ def compact_digest_notes(notes, max_chars=12000):
 
 def _write_digest(db, root, cfg, llm, run_id, topic_id, topic_name, notes):
     """La tâche demeure dans SQLite si l'appel LLM ou l'écriture échoue."""
-    digest = llm.ask(DIGEST_INSTRUCTION, compact_digest_notes(notes)) if notes else 'Aucun article analysé pour cette exécution.'
+    structured = None
+    if len(notes) > 1:
+        raw = llm.ask(DIGEST_INSTRUCTION, compact_digest_notes(notes))
+        structured = validate_digest(raw, notes)
+    digest = render_digest(topic_name, notes, structured)
     started = db.execute('SELECT substr(started,1,10) FROM runs WHERE id=?', (run_id,)).fetchone()[0]
     week = date.fromisoformat(started).isocalendar()
     name = f"BW {week.year}-W{week.week:02d} {topic_id} run-{run_id}"
-    path = write_note(root / cfg['logseq_pages'], name,
-                      f'- Thème: {topic_name}\n- Articles analysés: {len(notes)}\n'
-                      + bullets(digest) + '\n'
-                      + ''.join(f'- [[{n["id"]}]] — {n["title"]}\n' for n in notes))
+    path = write_note(root / cfg['logseq_pages'], name, digest)
     db.execute('INSERT OR REPLACE INTO digests VALUES (?,?,?)', (run_id, topic_id, str(path)))
     db.execute('DELETE FROM pending_digests WHERE run_id=? AND topic=?', (run_id, topic_id))
     db.commit()
@@ -248,9 +250,21 @@ def run(root,cfg,dry=False):
                             try: zot.attach(key,path)
                             except Exception as e: errors.append(type(e).__name__); event(f'PDF {p.key}: upload échoué ({type(e).__name__}); fichier conservé localement'); traceback.print_tb(e.__traceback__)
                         old=db.execute('SELECT analysis,basis FROM papers WHERE id=?',(p.key,)).fetchone()
-                        analysis=old['analysis'] if old['analysis'] and old['basis']==basis else llm.ask('Rédige une fiche: objectif, méthode, résultats, limites, niveau de preuve. Cite les pages uniquement si présentes. Signale les informations absentes.',{'title':p.title,'basis':basis,'text':text})
+                        if old['analysis'] and old['basis']==basis:
+                            analysis = old['analysis']
+                            structured = stored_analysis(analysis)
+                        else:
+                            raw = llm.ask(ANALYSIS_INSTRUCTION, {'title': p.title, 'basis': basis,
+                                                                   'text': text})
+                            structured = validate_analysis(raw, text, basis)
+                            analysis = json.dumps(structured, ensure_ascii=False)
                         db.execute('UPDATE papers SET analysis=?,basis=? WHERE id=?',(analysis,basis,p.key)); db.commit()
-                        name='BW Article '+p.key; pages=root/cfg['logseq_pages']; write_note(pages,name,f'type:: article-scientifique\n\n- {p.title}\n- DOI: {p.doi}\n- Zotero: zotero://select/library/items/{key}\n- Source: {basis}\n'+bullets(analysis)+'\n')
+                        name='BW Article '+p.key; pages=root/cfg['logseq_pages']; write_note(pages, name, render_article(p, key, basis, score, structured)
+                                   if structured is not None
+                                   else ('type:: article-scientifique\n\n- ' + p.title
+                                         + '\n- **Analyse historique en texte libre** : '
+                                         'preuve non vérifiée ; consulter le PDF original.\n'
+                                         + '- Zotero : zotero://select/library/items/' + key + '\n'))
                         notes.append({'id':name,'title':p.title,'doi':p.doi,'analysis':analysis,'basis':basis,'score':score})
                         db.execute("UPDATE decisions SET status='done' WHERE run_id=? AND topic=? AND paper_id=?",(rid,t['id'],p.key)); db.commit()
                     except Exception as e:
