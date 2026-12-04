@@ -88,3 +88,44 @@ def test_legacy_digest_cannot_generate_unsupported_multi_article_summary():
     notes = [{'id': 'A', 'title': 'A'}, {'id': 'B', 'title': 'B'}]
     with pytest.raises(ValueError, match='schéma manquant'):
         render_digest('Sujet', notes)
+
+
+def test_numbered_passage_is_resolved_to_source_not_model_text():
+    from bibliowatch.scientific import source_passages
+    source = '[Page 2] Les contraintes sont définies par invariance.\n' * 12
+    passages = source_passages(source, max_chars=150)
+    assert len(passages) >= 2
+    assert passages[0]['id'] == 'P001'
+    assert passages[1]['id'] == 'P002'
+    record = verified_analysis(response('P002'), source)
+    claim = record['objectif'][0]
+    assert claim['citation'] in source
+    assert claim['citation'] != 'P002'
+    assert '[Page 2]' in source
+    assert claim['page'] == '2'
+
+
+def test_unknown_passage_id_rejected_without_fuzzy_match():
+    source = 'Le modèle combine des observations directes et des contraintes de symétrie.'
+    with pytest.raises(ValueError, match='aucune affirmation'):
+        verified_analysis(response('P999'), source)
+
+
+def test_literal_quote_allows_pdf_line_breaks_not_paraphrases():
+    source = 'Les contraintes \n physiques sont conservées dans le modèle.'
+    record = verified_analysis(response('Les contraintes physiques sont conservées'), source)
+    assert record['objectif'][0]['citation'] == 'Les contraintes physiques sont conservées'
+    with pytest.raises(ValueError, match='aucune affirmation'):
+        verified_analysis(response('Les contraintes sont approximativement conservées'), source)
+
+
+def test_source_passages_are_deterministic_without_loss():
+    from bibliowatch.scientific import source_passages
+    source = 'abc def ghi ' * 60
+    passages = source_passages(source)
+    assert len(passages) >= 2
+    # Chaque fragment est issu du texte ; le modèle ne choisit pas les extraits.
+    assert all(p['text'] in source for p in passages)
+    assert [p['id'] for p in passages] == [
+        f'P{i:03d}' for i in range(1, len(passages) + 1)
+    ]
