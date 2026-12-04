@@ -29,7 +29,7 @@ def test_sync_pdfs_recovers_pending_and_is_idempotent(local_root, monkeypatch):
     # Sans LLM, OpenAlex, extraction de PDF ou synthèse.
     monkeypatch.setattr(pipeline, 'LLM', lambda *args: pytest.fail('LLM appelé'))
     monkeypatch.setattr(pipeline, 'fetch_pdf', lambda *args: pytest.fail('PDF téléchargé'))
-    monkeypatch.setattr(
+    monkeypatch.setitem(
         pipeline.SOURCES, 'openalex', lambda *args: pytest.fail('OpenAlex appelé')
     )
     cfg = {'zotero': {'attachment_mode': 'local'}}
