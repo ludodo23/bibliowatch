@@ -141,3 +141,49 @@ def test_passage_id_bypasses_unnecessary_llm_literal_recopy():
     result = verified_analysis(raw, source, passages=source_passages(source))
     assert 'Model inference' in result['objectif'][0]['citation']
     assert 'paraphrase' not in result['objectif'][0]['citation']
+
+
+def test_partial_analysis_with_singleton_and_missing_sections_keeps_proof():
+    source = '[Page 1] ' + ('LES closure is inferred from filtered DNS. ' * 3)
+    raw = json.dumps({
+        'objectif': {'affirmation': 'Le modèle utilise DNS', 'passage_id': 'P1'},
+    })
+    record = verified_analysis(raw, source, passages=source_passages(source))
+    assert record['objectif'][0]['citation'] in source
+    assert record['methode'] == []
+    assert record['resultats'] == []
+    assert record['limites'] == []
+    assert record['pistes'] == []
+
+
+def test_partial_analysis_null_sections_and_unknown_id_still_rejected():
+    source = '[Page 1] LES closures are inferred from numerical data.'
+    raw = json.dumps({
+        'objectif': {'affirmation': 'Donnée inventée', 'passage_id': 'P999'},
+        'methode': None, 'limites': None,
+    })
+    with pytest.raises(ValueError, match='aucune affirmation étayée'):
+        verified_analysis(raw, source, passages=source_passages(source))
+
+
+def test_partial_analysis_bad_type_fails_with_safe_diagnostics():
+    source = '[Page 1] LES closure is inferred from DNS data.'
+    raw = json.dumps({'objectif': 'Analyse libre sans référence à un passage'})
+    with pytest.raises(ValueError, match='objectif:str') as error:
+        verified_analysis(raw, source, passages=source_passages(source))
+    assert 'Analyse libre sans référence' not in str(error.value)
+
+
+def test_partial_analysis_unrecognized_keys_report_only_field_names():
+    source = '[Page 1] LES closure is inferred from DNS data.'
+    raw = json.dumps({'summary': 'Un passage scientifique confidentiel'})
+    with pytest.raises(ValueError, match='clés reçues : summary') as error:
+        verified_analysis(raw, source, passages=source_passages(source))
+    assert 'confidentiel' not in str(error.value)
+
+
+def test_partial_analysis_missing_all_verified_evidence_is_not_saved():
+    source = '[Page 1] LES closure is inferred from DNS data.'
+    raw = json.dumps({'limites': [], 'pistes': ['Explorer le cas 3D']})
+    with pytest.raises(ValueError, match='aucune affirmation étayée'):
+        verified_analysis(raw, source, passages=source_passages(source))
