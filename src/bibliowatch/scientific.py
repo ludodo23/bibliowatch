@@ -8,8 +8,9 @@ import re
 
 ANALYSIS_INSTRUCTION = (
     "Analyse uniquement les passages numérotés transmis. Réponds en JSON, sans Markdown. "
-    'Clés obligatoires : "objectif", "methode", "resultats", "limites", "pistes". '
-    "Les quatre premières clés contiennent chacune des objets "
+    'Format attendu : {"objectif": [], "methode": [], "resultats": [], "limites": [], "pistes": []}. '
+    "Pour une rubrique inconnue, écris []. Remplis seulement les rubriques appuyées par la source. "
+    "Les quatre premières listes contiennent chacune des objets "
     '{"affirmation": "phrase courte", "passage_id": "P1"}. '
     '"pistes" est une liste de propositions de recherche (chaînes). '
     "Pour chaque constat, sélectionne l'identifiant P... d'un passage fourni "
@@ -37,7 +38,8 @@ LABELS = {'objectif': 'Objectif', 'methode': 'Méthode', 'resultats': 'Résultat
           'convergences': 'Convergences', 'divergences': 'Divergences'}
 
 
-def _parse(raw, fields):
+def _parse(raw, fields, *, partial=False):
+    """Normalisation conservatrice du JSON : aucune preuve n'est créée ici."""
     if not isinstance(raw, str):
         raise ValueError('Réponse LLM scientifique non textuelle')
     raw = raw.strip()
@@ -49,10 +51,38 @@ def _parse(raw, fields):
         obj = json.loads(raw)
     except json.JSONDecodeError as error:
         raise ValueError('Réponse LLM scientifique : JSON invalide') from error
-    if not isinstance(obj, dict) or any(
-        field not in obj or not isinstance(obj[field], list) for field in fields
-    ):
-        raise ValueError('Réponse LLM scientifique : schéma incomplet')
+    if not isinstance(obj, dict):
+        raise ValueError('Réponse LLM scientifique : objet JSON attendu')
+
+    # Seules les analyses acceptent une rubrique absente ou un constat singleton.
+    # L'absence de preuve valide reste bloquante dans verified_analysis.
+    if partial:
+        present = [field for field in fields if field in obj]
+        if not present:
+            keys = ', '.join(sorted(str(key)[:40] for key in obj)[:10])
+            raise ValueError('Réponse LLM scientifique : aucune rubrique reconnue '
+                             f'(clés reçues : {keys or "aucune"})')
+        bad = []
+        normalized = {}
+        for field in fields:
+            value = obj.get(field)
+            if value is None:
+                normalized[field] = []
+            elif isinstance(value, list):
+                normalized[field] = value
+            elif isinstance(value, dict) and field != 'pistes':
+                normalized[field] = [value]
+            else:
+                bad.append(f'{field}:{type(value).__name__}')
+        if bad:
+            raise ValueError('Réponse LLM scientifique : types de rubriques invalides '
+                             '(' + ', '.join(bad) + ')')
+        return normalized
+
+    bad = [field for field in fields if field not in obj or not isinstance(obj[field], list)]
+    if bad:
+        raise ValueError('Réponse LLM scientifique : schéma de synthèse incomplet '
+                         '(' + ', '.join(bad) + ')')
     return obj
 
 
@@ -104,7 +134,7 @@ def verified_analysis(raw, source, passages=None):
     Les anciennes réponses avec citation littérale restent prises en charge
     seulement si aucun catalogue de passages n'est fourni.
     """
-    obj = _parse(raw, (*ANALYSIS_FIELDS, 'pistes'))
+    obj = _parse(raw, (*ANALYSIS_FIELDS, 'pistes'), partial=True)
     result = {field: [] for field in (*ANALYSIS_FIELDS, 'pistes')}
     catalog = {item['id']: item for item in passages} if passages is not None else None
     rejected = 0
