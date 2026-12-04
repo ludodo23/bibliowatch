@@ -2,12 +2,12 @@ import argparse,sys
 from pathlib import Path
 from dotenv import load_dotenv
 from .configuration import load_config, ConfigurationError
-from .pipeline import run, resume_digests
+from .pipeline import run, resume_digests, sync_pdfs
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('command', choices=['run', 'resume', 'dashboard', 'check-config'])
+    parser.add_argument('command', choices=['run', 'resume', 'sync-pdfs', 'dashboard', 'check-config'])
     parser.add_argument('--root', default='.')
     parser.add_argument('--dry-run', action='store_true')
     args = parser.parse_args()
@@ -31,6 +31,8 @@ def main():
         ])
     if args.command == 'resume':
         return 0 if resume_digests(root, cfg) == 'success' else 1
+    if args.command == 'sync-pdfs':
+        return 0 if sync_pdfs(root, cfg) == 'success' else 1
     return 0 if run(root, cfg, args.dry_run) in ('success', 'dry-run') else 1
 
 

@@ -100,6 +100,16 @@ bibliowatch check-config
 
 La commande vérifie la syntaxe YAML, les clés obligatoires, types et bornes numériques, thèmes, sources disponibles, requêtes, identifiants uniques et paramètres Zotero / renommage PDF. En cas d'erreur, elle indique le champ concerné (par exemple `max_pdf_mb : entier attendu` ou `topics[0].threshold : entier attendu : 0 à 100`) et retourne le code de sortie **2**, sans démarrer la veille. Les commandes `run`, `resume` et `dashboard` effectuent la même vérification avant le lancement.
 
+## Rattacher les PDF Zotero en attente sans nouvel appel LLM
+
+Si Zotero Desktop était fermé pendant la veille, ouvrir Zotero puis lancer `bibliowatch sync-pdfs` pour rattacher les PDF déjà présents dans `data/pdf`. La commande est dédiée aux attachements Zotero **locaux** et ne déclenche ni OpenAlex ni Groq ; elle peut être répétée sans créer de doublons. Sous Windows PowerShell, avec l'environnement de recette :
+
+```powershell
+.\.venv_test\Scripts\python.exe -m bibliowatch.cli sync-pdfs
+```
+
+Détails : [synchronisation des PDF Zotero](docs/exploitation.md#synchroniser-les-pdf-zotero-en-attente-sans-relancer-la-veille).
+
 ## Optimisation des quotas Groq (scoring LLM)
 
 Le modèle Groq GPT-OSS-120B dispose désormais d'un **profil de scoring réduit** (raisonnement `low`, JSON, plafond de 640 tokens), distinct des analyses et des synthèses. BiblioWatch espace ses appels, tient compte d'un budget indicatif de 8 000 tokens/minute pour ce modèle et journalise des **totaux de tokens** sans secrets. Il arrête la série de scores lorsqu'un quota bloque les appels, sans transformer les articles en exclusions scientifiques. Les paramètres `llm.score_max_tokens`, `llm.analysis_max_tokens`, `llm.tokens_per_minute` et `llm.min_interval_seconds` peuvent être adaptés au compte Groq : [guide d'exploitation et de quotas](docs/exploitation.md#quotas-groq-scoring-et-budget-de-tokens). `resume` reste réservé aux synthèses, pas au scoring.
