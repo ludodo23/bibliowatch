@@ -141,3 +141,46 @@ def test_passage_id_bypasses_unnecessary_llm_literal_recopy():
     result = verified_analysis(raw, source, passages=source_passages(source))
     assert 'Model inference' in result['objectif'][0]['citation']
     assert 'paraphrase' not in result['objectif'][0]['citation']
+
+
+def test_partial_json_with_one_proven_fact_is_accepted():
+    source = '[Page 1] ' + ('LES closure is inferred from filtered DNS. ' * 3)
+    passages = source_passages(source)
+    raw = json.dumps({
+        'methode': [{'affirmation': 'Inférence depuis DNS filtrée', 'passage_id': 'P1'}],
+        # Objectif, résultats, limites et pistes volontairement absents.
+    })
+    record = verified_analysis(raw, source, passages=passages)
+    assert record['objectif'] == []
+    assert record['methode'][0]['citation'] in source
+    assert record['pistes'] == []
+    assert record['citations_rejetees'] == 0
+
+
+def test_partial_json_with_no_verified_fact_is_rejected():
+    source = '[Page 1] ' + ('Filtered DNS fields are used. ' * 4)
+    for raw in ('{}', '{"pistes":["Étudier RANS"]}',
+                '{"objectif":[{"affirmation":"Un résultat", "passage_id":"P404"}]}'):
+        with pytest.raises(ValueError, match='aucune affirmation étayée'):
+            verified_analysis(raw, source, passages=source_passages(source))
+
+
+def test_present_invalid_section_is_not_silently_discarded():
+    source = '[Page 1] ' + ('A numerical model is investigated. ' * 3)
+    raw = json.dumps({
+        'objectif': [{'affirmation': 'Analyse numérique', 'passage_id': 'P1'}],
+        'resultats': 'Résultat non structuré',
+    })
+    with pytest.raises(ValueError, match='type invalide pour resultats'):
+        verified_analysis(raw, source, passages=source_passages(source))
+
+
+def test_partial_multi_article_digest_has_empty_missing_sections():
+    notes = [{'id': 'BW Article A', 'title': 'A'}, {'id': 'BW Article B', 'title': 'B'}]
+    raw = json.dumps({
+        'limites': [{'affirmation': 'Sources à comparer', 'articles': ['BW Article A']}]
+    })
+    parsed = parse_digest(raw, notes)
+    assert parsed['convergences'] == []
+    assert parsed['divergences'] == []
+    assert 'Sources à comparer' in render_digest('Thème', notes, parsed)
