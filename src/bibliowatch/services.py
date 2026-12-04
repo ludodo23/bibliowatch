@@ -145,8 +145,8 @@ class LLM:
             options['max_completion_tokens'] = budget
         if self.groq_oss:
             options['reasoning_effort'] = 'low' if task == 'score' else 'medium'
-            if task == 'score':
-                options['response_format'] = {'type': 'json_object'}
+            # Toutes les réponses attendues par le pipeline sont désormais structurées.
+            options['response_format'] = {'type': 'json_object'}
 
         for attempt in range(3):
             self._pace(messages, budget)
