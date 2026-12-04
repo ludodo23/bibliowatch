@@ -243,3 +243,30 @@ def test_resume_recovers_digest_from_legacy_failed_run(
     notes = llm.ask.call_args.args[1]
     assert notes[0]['title'] == paper.title
     assert notes[0]['analysis'] == 'Fiche existante'
+
+
+def test_quota_during_scoring_stops_further_llm_requests_and_marks_partial(
+    tmp_path, monkeypatch, pipeline_config, fake_services
+):
+    from bibliowatch.services import LLMQuotaError
+    llm, zotero = fake_services
+    papers = [Paper(f'Article {i}') for i in range(4)]
+    llm.score.side_effect = [(90, 'Pertinent'),
+                             LLMQuotaError('Quota LLM temporaire'),
+                             AssertionError('Appel de scoring supplémentaire interdit')]
+    llm.ask.return_value = 'Analyse'
+    monkeypatch.setitem(pipeline.SOURCES, 'fake', lambda *args: papers)
+
+    assert pipeline.run(tmp_path, pipeline_config, dry=True) == 'partial'
+    assert llm.score.call_count == 2
+    zotero.import_paper.assert_not_called()
+    with closing(connect(tmp_path / 'data/watch.db')) as db:
+        records = db.execute(
+            'SELECT paper_id, status FROM decisions ORDER BY rowid'
+        ).fetchall()
+        assert len(records) == 2
+        assert records[0]['status'] == 'eligible'
+        assert records[1]['status'] == 'error'
+        assert db.execute('SELECT status FROM runs').fetchone()[0] == 'partial'
+        events = [row['message'] for row in db.execute('SELECT message FROM events')]
+        assert any('scoring arrêté après quota' in item for item in events)

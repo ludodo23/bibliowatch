@@ -5,7 +5,7 @@ import json,re,traceback
 from filelock import FileLock
 from .core import connect,now,dedup,write_note,bullets
 from .sources import SOURCES
-from .services import LLM,Zotero,fetch_pdf,ZoteroWriteError
+from .services import LLM,Zotero,fetch_pdf,ZoteroWriteError,LLMQuotaError
 
 DIGEST_INSTRUCTION = 'Synthèse transversale: convergences, divergences, limites, pistes. Utilise uniquement les fiches fournies et leurs identifiants.'
 
@@ -87,6 +87,7 @@ def resume_digests(root, cfg):
             if not pending:
                 return 'success'
             llm = LLM(cfg['max_llm_calls_per_run'])
+            if cfg.get('llm'): llm.configure(cfg['llm'])
             failures = 0
             for row in pending:
                 try:
@@ -100,6 +101,9 @@ def resume_digests(root, cfg):
                     db.execute('INSERT INTO events VALUES (?,?,?)',
                                (row['run_id'], now(), 'Synthèse toujours en attente : ' + type(error).__name__))
                     db.commit()
+            if getattr(llm, 'usage', None):
+                print(f"LLM tokens reprise : {llm.usage['total_tokens']} "
+                      f"(raisonnement : {llm.usage['reasoning_tokens']})", flush=True)
             return 'partial' if failures else 'success'
         finally:
             db.close()
@@ -109,6 +113,7 @@ def run(root,cfg,dry=False):
     root=Path(root); data=root/'data'; data.mkdir(exist_ok=True)
     with FileLock(str(data/'run.lock'),timeout=0):
         db=connect(data/'watch.db'); llm=LLM(cfg['max_llm_calls_per_run']); zot=None if dry else Zotero()
+        if cfg.get('llm'): llm.configure(cfg['llm'])
         if not dry and 'zotero' in cfg: zot.configure(cfg['zotero'])
         rid=db.execute('INSERT INTO runs(started,status) VALUES (?,?)',(now(),'running')).lastrowid; db.commit(); errors=[]
         def event(msg):
@@ -147,9 +152,19 @@ def run(root,cfg,dry=False):
                 ranked=[]
                 for p in dedup(p for p in candidates if p.title):
                     db.execute('INSERT OR IGNORE INTO papers(id,payload) VALUES (?,?)',(p.key,json.dumps(asdict(p),ensure_ascii=False)))
+                    quota_hit=False
                     try: score,reason=llm.score(p,t); status='eligible' if score>=t['threshold'] else 'excluded'; ranked.append((score,p,reason)) if status=='eligible' else None
-                    except Exception as e: score,reason,status=0,type(e).__name__,'error'; errors.append(reason)
+                    except LLMQuotaError as e:
+                        score,reason,status=0,type(e).__name__,'error'
+                        errors.append(reason)
+                        quota_hit=True
+                    except Exception as e:
+                        score,reason,status=0,type(e).__name__,'error'
+                        errors.append(reason)
                     db.execute('INSERT INTO decisions VALUES (?,?,?,?,?,?,?)',(rid,t['id'],p.key,score,reason,status,'')); db.commit()
+                    if quota_hit:
+                        event(f'{t["id"]}: scoring arrêté après quota LLM ({reason}); relancer run plus tard')
+                        break
                 selected=sorted(ranked,key=lambda x:x[0],reverse=True)[:t['max_selected']]; notes=[]
                 for score,p,reason in selected:
                     event(f'{t["id"]}: traitement {p.key}')
@@ -187,6 +202,10 @@ def run(root,cfg,dry=False):
                         errors.append(type(error).__name__)
                         event(f'{t["id"]}: synthèse en attente ({type(error).__name__}); utiliser bibliowatch resume')
                 event(f'{t["id"]}: {len(candidates)} résultats, {len(selected)} sélectionnés, {len(notes)} analysés')
+            if getattr(llm, 'usage', None):
+                usage=llm.usage
+                event(f"LLM tokens: entrée={usage['prompt_tokens']}, sortie={usage['completion_tokens']}, "
+                      f"raisonnement={usage['reasoning_tokens']}, total={usage['total_tokens']}")
             status='partial' if errors else ('dry-run' if dry else 'success')
         except KeyboardInterrupt: status='interrupted'; raise
         except Exception as e: status='failed'; errors.append(type(e).__name__); raise

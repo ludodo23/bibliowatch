@@ -24,10 +24,10 @@ def completion(content):
 
 
 def test_llm_stops_at_quota(llm_client):
-    llm_client.return_value = completion(None)
+    llm_client.return_value = completion('OK')
     llm = services.LLM(limit=1)
 
-    assert llm.ask('Instruction', {'title': 'Étude'}) == ''
+    assert llm.ask('Instruction', {'title': 'Étude'}) == 'OK'
     with pytest.raises(RuntimeError, match='Plafond'):
         llm.ask('Instruction', {})
 

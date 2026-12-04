@@ -60,6 +60,19 @@ def validate_config(config):
                 'max_pdf_mb', 'max_text_chars'):
         _number(cfg.get(key), key, minimum=1)
 
+    if 'llm' in cfg:
+        llm = _mapping(cfg['llm'], 'llm')
+        for key in ('score_max_tokens', 'analysis_max_tokens'):
+            if key in llm:
+                _number(llm[key], f'llm.{key}', minimum=1, maximum=65536)
+        if 'tokens_per_minute' in llm:
+            _number(llm['tokens_per_minute'], 'llm.tokens_per_minute',
+                    minimum=0, maximum=10000000)
+        if 'min_interval_seconds' in llm:
+            value = llm['min_interval_seconds']
+            if type(value) not in (int, float) or not 0 <= value <= 3600:
+                _fail('llm.min_interval_seconds', 'nombre entre 0 et 3600 attendu')
+
     topics = cfg.get('topics')
     if not isinstance(topics, list) or not topics:
         _fail('topics', 'liste non vide attendue')

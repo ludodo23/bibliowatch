@@ -109,3 +109,26 @@ def test_check_config_is_offline(tmp_path, valid, monkeypatch, capsys):
     assert 'Configuration valide' in capsys.readouterr().out
     fake_run.assert_not_called()
     fake_load_dotenv.assert_not_called()
+
+
+@pytest.mark.parametrize('key, value', [
+    ('score_max_tokens', 0),
+    ('analysis_max_tokens', True),
+    ('tokens_per_minute', -1),
+    ('min_interval_seconds', 'slow'),
+    ('min_interval_seconds', -1),
+])
+def test_llm_settings_reject_invalid_values(valid, key, value):
+    valid['llm'] = {key: value}
+    with pytest.raises(ConfigurationError, match='llm.' + key):
+        validate_config(valid)
+
+
+def test_llm_settings_accept_documented_options(valid):
+    valid['llm'] = {
+        'score_max_tokens': 640,
+        'analysis_max_tokens': 4096,
+        'tokens_per_minute': 8000,
+        'min_interval_seconds': 3.0,
+    }
+    assert validate_config(valid) is valid
