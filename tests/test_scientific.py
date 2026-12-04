@@ -3,7 +3,7 @@ import json
 import pytest
 
 from bibliowatch.scientific import (
-    verified_analysis, render_article, render_digest, parse_digest,
+    verified_analysis, render_article, render_digest, parse_digest, source_passages,
 )
 
 
@@ -88,3 +88,56 @@ def test_legacy_digest_cannot_generate_unsupported_multi_article_summary():
     notes = [{'id': 'A', 'title': 'A'}, {'id': 'B', 'title': 'B'}]
     with pytest.raises(ValueError, match='schéma manquant'):
         render_digest('Sujet', notes)
+
+def test_source_passages_are_exact_substrings_with_pdf_linebreaks():
+    source = ('[Page 1] Some turbulence closure models\n'
+              'use filtered direct numerical simulation (DNS).\n' +
+              'The closure is constrained by symmetries and units. ' * 14 +
+              '\n[Page 2] A priori and a posteriori tests are performed.')
+    chunks = source_passages(source, max_chars=120)
+    assert len(chunks) >= 3
+    assert all(item['texte'] in source and item['id'] == f'P{i + 1}'
+               for i, item in enumerate(chunks))
+    assert ''.join(item['texte'] for item in chunks) == source
+    assert chunks[0]['page'] == '1'
+    assert chunks[-1]['page'] == '2'
+
+
+def test_verification_by_passage_id_reconstructs_original_proof():
+    source = '[Page 1] ' + ('LES models are tested on 2D incompressible turbulence. ' * 4)
+    excerpts = source_passages(source)
+    raw = json.dumps({
+        'objectif': [{'affirmation': 'Étude LES 2D', 'passage_id': 'P1'}],
+        'methode': [], 'resultats': [], 'limites': [],
+        'pistes': ['Explorer RANS'],
+    })
+    record = verified_analysis(raw, source, passages=excerpts)
+    assert record['objectif'][0]['citation'] in source
+    assert record['objectif'][0]['page'] == '1'
+    assert record['citations_rejetees'] == 0
+    md = render_article('Étude', '', 'A1', 'texte intégral tronqué', record)
+    assert 'Étude LES 2D' in md
+    assert 'Analyse partielle' in md
+
+
+def test_unknown_passage_id_cannot_be_substituted_by_fake_quote():
+    source = '[Page 1] Filtered DNS is used for model inference.'
+    raw = json.dumps({
+        'objectif': [{'affirmation': 'Invention', 'passage_id': 'P999',
+                      'citation': source}],
+        'methode': [], 'resultats': [], 'limites': [], 'pistes': [],
+    })
+    with pytest.raises(ValueError, match=r'1 preuve'):
+        verified_analysis(raw, source, passages=source_passages(source))
+
+
+def test_passage_id_bypasses_unnecessary_llm_literal_recopy():
+    source = '[Page 1] Model\ninference\nfrom DNS data.'
+    raw = json.dumps({
+        'objectif': [{'affirmation': 'Inférence depuis DNS', 'passage_id': 'P1',
+                      'citation': 'paraphrase qui ne figure pas mot pour mot'}],
+        'methode': [], 'resultats': [], 'limites': [], 'pistes': [],
+    })
+    result = verified_analysis(raw, source, passages=source_passages(source))
+    assert 'Model inference' in result['objectif'][0]['citation']
+    assert 'paraphrase' not in result['objectif'][0]['citation']
