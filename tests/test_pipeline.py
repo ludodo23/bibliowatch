@@ -58,7 +58,8 @@ def pipeline_config():
 @pytest.fixture
 def fake_services(monkeypatch):
     llm = Mock(spec=pipeline.LLM)
-    llm.ask.return_value = scientific_json()
+    llm.ask.side_effect = lambda instruction, data: (multi_digest_json(data)
+        if instruction == pipeline.DIGEST_INSTRUCTION else scientific_json())
     zotero = Mock(spec=pipeline.Zotero)
     zotero.collection.return_value = 'COL'
     zotero.import_paper.return_value = 'KEY'
