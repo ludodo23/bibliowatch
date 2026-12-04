@@ -3,13 +3,16 @@ from pathlib import Path
 from dotenv import load_dotenv
 from .configuration import load_config, ConfigurationError
 from .pipeline import run, resume_digests, sync_pdfs
+from .reanalysis import reanalyze
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('command', choices=['run', 'resume', 'sync-pdfs', 'dashboard', 'check-config'])
+    parser.add_argument('command', choices=['run', 'resume', 'sync-pdfs', 'dashboard', 'check-config', 'reanalyze'])
     parser.add_argument('--root', default='.')
     parser.add_argument('--dry-run', action='store_true')
+    parser.add_argument('--paper-id', help='Identifiant du PDF local (commande reanalyze)')
+    parser.add_argument('--output-dir', help='Dossier de sortie distinct pour la réanalyse')
     args = parser.parse_args()
     root = Path(args.root).resolve()
     try:
@@ -22,6 +25,18 @@ def main():
         print(f'Configuration valide : {root / "config/settings.yaml"}')
         return 0
     load_dotenv(root / '.env')
+    if args.command == 'reanalyze':
+        if not args.paper_id:
+            parser.error('reanalyze requiert --paper-id')
+        try:
+            destination, usage = reanalyze(root, cfg, args.paper_id, args.output_dir)
+        except (ValueError, FileNotFoundError) as exc:
+            print(f'Réanalyse impossible : {exc}', file=sys.stderr)
+            return 1
+        print(f'Réanalyse enregistrée : {destination}', flush=True)
+        print(f"LLM tokens locaux : entrée={usage['prompt_tokens']}, "
+              f"sortie={usage['completion_tokens']}, total={usage['total_tokens']}", flush=True)
+        return 0
     if args.command == 'dashboard':
         import subprocess
         return subprocess.call([

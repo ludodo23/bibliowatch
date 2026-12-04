@@ -287,22 +287,31 @@ class Zotero:
             result=client.attachment_simple([str(path)],key)
         if isinstance(result,dict) and (result.get('failure') or result.get('failed')): raise RuntimeError('Echec upload PDF')
 
-def fetch_pdf(p,directory,max_mb,max_chars):
-    if not p.pdf or not p.pdf.startswith('https://'): return None,p.abstract,'abstract'
-    import pymupdf as fitz
-    path=Path(directory)/(p.key+'.pdf'); path.parent.mkdir(parents=True,exist_ok=True)
+def fetch_pdf(p, directory, max_mb, max_chars):
+    """Télécharger au besoin puis sélectionner des passages scientifiques paginés."""
+    if not p.pdf or not p.pdf.startswith('https://'):
+        return None, p.abstract, 'abstract'
+    from .excerpts import extract_scientific_pdf
+    path = Path(directory) / (p.key + '.pdf')
+    path.parent.mkdir(parents=True, exist_ok=True)
     try:
         if not path.exists():
-            with requests.get(p.pdf,stream=True,timeout=45) as r:
-                r.raise_for_status(); data=bytearray()
+            with requests.get(p.pdf, stream=True, timeout=45) as r:
+                r.raise_for_status()
+                data = bytearray()
                 for chunk in r.iter_content(65536):
                     data.extend(chunk)
-                    if len(data)>max_mb*1024*1024: raise ValueError('PDF trop volumineux')
-            if not data.startswith(b'%PDF-'): raise ValueError('Pas un PDF')
+                    if len(data) > max_mb * 1024 * 1024:
+                        raise ValueError('PDF trop volumineux')
+            if not data.startswith(b'%PDF-'):
+                raise ValueError('Pas un PDF')
             path.write_bytes(data)
-        with fitz.open(path) as doc:
-            text='\n'.join(f'[Page {i+1}] '+page.get_text() for i,page in enumerate(doc))
-        if len(text.strip())<300: return path,p.abstract,'abstract (PDF non extractible)'
-        return path,text[:max_chars],'texte intégral tronqué' if len(text)>max_chars else 'texte intégral'
+        try:
+            text, basis = extract_scientific_pdf(path, max_chars)
+        except ValueError:
+            # Fichier PDF conservé pour Zotero, même lorsque son texte
+            # ne peut pas être exploité pour l'analyse scientifique.
+            return path, p.abstract, 'abstract (PDF non extractible)'
+        return path, text, basis
     except Exception as e:
-        return None,p.abstract,'abstract (PDF indisponible: '+type(e).__name__+')'
+        return None, p.abstract, 'abstract (PDF indisponible: ' + type(e).__name__ + ')'
