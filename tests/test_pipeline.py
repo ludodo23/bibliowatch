@@ -260,7 +260,6 @@ def test_resume_recovers_digest_from_legacy_failed_run(
         )
         db.commit()
 
-    llm.ask.return_value = 'Synthèse ancienne reconstituée'
     assert pipeline.resume_digests(tmp_path, pipeline_config) == 'success'
     llm.score.assert_not_called()
     zotero.import_paper.assert_not_called()
@@ -268,10 +267,10 @@ def test_resume_recovers_digest_from_legacy_failed_run(
     with closing(connect(tmp_path / 'data/watch.db')) as db:
         assert db.execute('SELECT count(*) FROM pending_digests').fetchone()[0] == 0
         assert db.execute('SELECT run_id FROM digests').fetchone()[0] == 7
-    llm.ask.assert_called_once()
-    notes = llm.ask.call_args.args[1]
-    assert notes[0]['title'] == paper.title
-    assert notes[0]['analysis'] == 'Fiche existante'
+    llm.ask.assert_not_called()
+    content = next((tmp_path / 'pages').glob('BW 2*.md')).read_text(encoding='utf-8')
+    assert 'Synthèse individuelle' in content
+    assert '[[BW Article ' + paper.key + ']]' in content
 
 
 def test_quota_during_scoring_stops_further_llm_requests_and_marks_partial(
