@@ -100,6 +100,10 @@ bibliowatch check-config
 
 La commande vérifie la syntaxe YAML, les clés obligatoires, types et bornes numériques, thèmes, sources disponibles, requêtes, identifiants uniques et paramètres Zotero / renommage PDF. En cas d'erreur, elle indique le champ concerné (par exemple `max_pdf_mb : entier attendu` ou `topics[0].threshold : entier attendu : 0 à 100`) et retourne le code de sortie **2**, sans démarrer la veille. Les commandes `run`, `resume` et `dashboard` effectuent la même vérification avant le lancement.
 
+## Qualité scientifique des analyses Logseq
+
+Les nouvelles fiches scientifiques utilisent une réponse structurée du LLM (Groq ou Ollama), des citations vérifiées dans les **passages effectivement transmis** et un Markdown Logseq généré par Python. Les analyses de PDF tronqués sont signalées ; aucune absence d'information dans un extrait n'est considérée comme preuve d'absence dans l'article. Les synthèses s'adaptent au nombre de publications (0, 1, plusieurs), sans comparaison artificielle. Les anciennes fiches ne sont pas écrasées. Voir le [guide qualité scientifique](docs/exploitation.md#qualite-scientifique-des-fiches-et-syntheses-v1).
+
 ## Rattacher les PDF Zotero en attente sans nouvel appel LLM
 
 Si Zotero Desktop était fermé pendant la veille, ouvrir Zotero puis lancer `bibliowatch sync-pdfs` pour rattacher les PDF déjà présents dans `data/pdf`. La commande est dédiée aux attachements Zotero **locaux** et ne déclenche ni OpenAlex ni Groq ; elle peut être répétée sans créer de doublons. Sous Windows PowerShell, avec l'environnement de recette :
