@@ -11,7 +11,8 @@ ANALYSIS_INSTRUCTION = (
     "Réponds uniquement en JSON français selon le format "
     '{"objectif": [], "methode": [], "resultats": [], "limites": [], "pistes": []}. '
     'Chaque fait est un objet {"affirmation": "phrase courte", "passage_id": "P1"}. '
-    "Les pistes sont des chaînes de caractères clairement hypothétiques. "
+    'PISTES : toujours une liste de chaînes JSON, par exemple '
+    '["Explorer le transfert vers RANS."], jamais une liste d\'objets. '
     "N'utilise que les identifiants P... présents et dont le passage JUSTIFIE "
     "directement la phrase. Une référence de passage ne dispense pas de "
     "vérifier le sens de ce passage. Ne copie pas les extraits. "
@@ -183,15 +184,20 @@ def verified_analysis(raw, source, passages=None):
                 page = _page(source, quote)
             result[field].append({'affirmation': _safe(claim),
                                   'citation': _safe(quote[:400]), 'page': page})
+    rejected_ideas = 0
     for idea in obj['pistes']:
-        if not isinstance(idea, str):
-            raise ValueError('Analyse : piste invalide')
-        if idea.strip():
-            result['pistes'].append(_safe(idea))
+        # Les pistes sont des hypothèses, pas des constats factuels.
+        # Une forme erronée ne doit pas faire perdre les faits sourcés ;
+        # ne jamais convertir silencieusement un dict en chaîne.
+        if not isinstance(idea, str) or not idea.strip():
+            rejected_ideas += 1
+            continue
+        result['pistes'].append(_safe(idea))
     if not any(result[field] for field in ANALYSIS_FIELDS):
         raise ValueError(f'Analyse : aucune affirmation étayée par la source fournie '
                          f'({rejected} preuve(s) rejetée(s) ; pas de nouvel appel LLM)')
     result['citations_rejetees'] = rejected
+    result['pistes_rejetees'] = rejected_ideas
     return result
 
 
@@ -226,6 +232,9 @@ def render_article(title, doi, zotero_key, basis, record):
     if record['citations_rejetees']:
         lines.append(f'- **Provenance** : {record["citations_rejetees"]} '
                      'affirmation(s) écartée(s), référence de passage absente du texte transmis.')
+    if record.get('pistes_rejetees', 0):
+        lines.append(f'- **Contrôle des pistes** : {record["pistes_rejetees"]} '
+                     'piste(s) ignorée(s) : format non textuel ou vide.')
     return '\n'.join(lines) + '\n'
 
 
