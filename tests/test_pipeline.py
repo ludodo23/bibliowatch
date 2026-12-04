@@ -1,3 +1,4 @@
+import json
 from contextlib import closing
 from unittest.mock import Mock, call
 
@@ -6,16 +7,35 @@ import pytest
 from bibliowatch import pipeline
 from bibliowatch.core import Paper,connect
 
+
+SOURCE_TEXT = 'Une fermeture de turbulence est inférée à partir de données DNS filtrées.'
+
+
+def scientific_answer():
+    return json.dumps({
+        'objectif': [{'affirmation': 'Proposer une fermeture', 'citation': SOURCE_TEXT}],
+        'methode': [], 'resultats': [], 'limites': [],
+        'pistes': ['Vérifier la transférabilité'],
+    }, ensure_ascii=False)
+
+
+def digest_answer(ids):
+    return json.dumps({
+        'convergences': [{'affirmation': 'Comparaison à vérifier', 'articles': ids}],
+        'divergences': [], 'limites': [], 'pistes': [],
+    }, ensure_ascii=False)
+
+
 def test_pipeline(tmp_path,monkeypatch):
     class FakeLLM:
         def __init__(self,limit): pass
         def score(self,p,t): return 90,'pertinent'
-        def ask(self,*args): return 'Synthèse de test'
+        def ask(self,*args): return scientific_answer()
     class FakeZotero:
         def collection(self,name): return 'COL'
         def import_paper(self,p,c): return 'KEY'
     monkeypatch.setattr(pipeline,'LLM',FakeLLM); monkeypatch.setattr(pipeline,'Zotero',FakeZotero)
-    monkeypatch.setitem(pipeline.SOURCES,'fake',lambda *a:[Paper('Test',doi='10.1/a',abstract='Texte')])
+    monkeypatch.setitem(pipeline.SOURCES,'fake',lambda *a:[Paper('Test',doi='10.1/a',abstract=SOURCE_TEXT)])
     cfg=dict(max_llm_calls_per_run=10,lookback_days=14,max_results_per_query=10,max_pdf_mb=1,max_text_chars=1000,logseq_pages='pages',topics=[dict(id='test',name='Test',sources=['fake'],queries=['test'],threshold=70,max_selected=5)])
     assert pipeline.run(tmp_path,cfg,True)=='dry-run'; assert not (tmp_path/'pages').exists()
     assert pipeline.run(tmp_path,cfg)=='success'; assert len(list((tmp_path/'pages').glob('*.md')))==2
@@ -41,7 +61,12 @@ def pipeline_config():
 @pytest.fixture
 def fake_services(monkeypatch):
     llm = Mock(spec=pipeline.LLM)
-    llm.ask.return_value = 'Synthèse de test'
+    def answer(instruction, data):
+        if 'Compare uniquement' in instruction:
+            return digest_answer([item['id'] for item in data])
+        return scientific_answer()
+    llm.ask.side_effect = answer
+    monkeypatch.setattr(pipeline, 'fetch_pdf', lambda *args: (None, SOURCE_TEXT, 'abstract'))
     zotero = Mock(spec=pipeline.Zotero)
     zotero.collection.return_value = 'COL'
     zotero.import_paper.return_value = 'KEY'
@@ -121,7 +146,7 @@ def test_local_pdf_retry_without_rediscovery(tmp_path, monkeypatch, pipeline_con
         path = directory / (p.key + '.pdf')
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b'%PDF-test')
-        return path, 'Texte', 'texte intégral'
+        return path, SOURCE_TEXT, 'texte intégral'
     monkeypatch.setattr(pipeline, 'fetch_pdf', cached_pdf)
     zotero.attach.side_effect = ConnectionError('Zotero fermé')
     assert pipeline.run(tmp_path, pipeline_config) == 'partial'
