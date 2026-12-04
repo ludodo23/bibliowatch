@@ -306,7 +306,12 @@ def fetch_pdf(p, directory, max_mb, max_chars):
             if not data.startswith(b'%PDF-'):
                 raise ValueError('Pas un PDF')
             path.write_bytes(data)
-        text, basis = extract_scientific_pdf(path, max_chars)
+        try:
+            text, basis = extract_scientific_pdf(path, max_chars)
+        except ValueError:
+            # Fichier PDF conservé pour Zotero, même lorsque son texte
+            # ne peut pas être exploité pour l'analyse scientifique.
+            return path, p.abstract, 'abstract (PDF non extractible)'
         return path, text, basis
     except Exception as e:
         return None, p.abstract, 'abstract (PDF indisponible: ' + type(e).__name__ + ')'
