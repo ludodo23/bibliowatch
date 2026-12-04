@@ -253,7 +253,7 @@ def run(root,cfg,dry=False):
                         if old['analysis'] and old['basis']==basis:
                             try:
                                 cached=json.loads(old['analysis'])
-                                if not isinstance(cached,dict) or cached.get('schema')!=2 or cached.get('source_hash')!=source_hash:
+                                if not isinstance(cached,dict) or cached.get('schema')!=3 or cached.get('source_hash')!=source_hash:
                                     cached=None
                             except (ValueError,TypeError):
                                 cached=None
@@ -266,7 +266,7 @@ def run(root,cfg,dry=False):
                                 'partial_source':('tronqué' in basis or 'abstract' in basis.lower()),
                             })
                             verified=verified_analysis(raw,text,passages=excerpts)
-                            cached={'schema':2,'source_hash':source_hash,'verified':verified}
+                            cached={'schema':3,'source_hash':source_hash,'verified':verified}
                         else:
                             verified=cached['verified']
                         analysis=json.dumps(cached,ensure_ascii=False)
