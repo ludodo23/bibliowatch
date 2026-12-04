@@ -298,3 +298,27 @@ def test_quota_during_scoring_stops_further_llm_requests_and_marks_partial(
         assert db.execute('SELECT status FROM runs').fetchone()[0] == 'partial'
         events = [row['message'] for row in db.execute('SELECT message FROM events')]
         assert any('scoring arrêté après quota' in item for item in events)
+
+
+def test_pipeline_resolves_passage_id_without_extra_llm_call(
+    tmp_path, monkeypatch, pipeline_config, fake_services
+):
+    llm, zotero = fake_services
+    paper = Paper('Étude fermetures', doi='10.1/validated')
+    llm.score.return_value = (90, 'Pertinent')
+    llm.ask.side_effect = lambda instruction, data: json.dumps({
+        'objectif': [{'affirmation': 'Une fermeture est décrite', 'citation': 'P001'}],
+        'methode': [], 'resultats': [], 'limites': [], 'pistes': [],
+    }, ensure_ascii=False)
+    monkeypatch.setitem(pipeline.SOURCES, 'fake', lambda *args: [paper])
+
+    assert pipeline.run(tmp_path, pipeline_config) == 'success'
+    assert llm.ask.call_count == 1
+    request = llm.ask.call_args.args[1]
+    assert request['passages'][0]['id'] == 'P001'
+    assert SOURCE_TEXT in request['passages'][0]['text']
+    assert 'text' not in request
+    note = (tmp_path / 'pages' / ('BW Article ' + paper.key + '.md')).read_text(encoding='utf-8')
+    assert SOURCE_TEXT in note
+    assert 'Citation (extrait source)' in note
+    assert 'P001' not in note
