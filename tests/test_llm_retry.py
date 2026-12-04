@@ -177,7 +177,7 @@ def test_groq_token_budget_delays_next_call(client, monkeypatch):
                                      completion_tokens_details=None)
     client.return_value = response
     llm = services.LLM(limit=3)
-    llm.configure({'tokens_per_minute': 1500, 'min_interval_seconds': 0,
+    llm.configure({'tokens_per_minute': 1250, 'min_interval_seconds': 0,
                    'score_max_tokens': 200})
     llm.ask('score', {'text': 'short'}, task='score')
     llm.ask('score', {'text': 'short'}, task='score')
