@@ -1,7 +1,7 @@
 from pathlib import Path
 from datetime import date,timedelta
 from dataclasses import asdict
-import json,re,traceback
+import json,re,traceback,os
 from filelock import FileLock
 from .core import connect,now,dedup,write_note,bullets
 from .sources import SOURCES
@@ -104,6 +104,75 @@ def resume_digests(root, cfg):
             if getattr(llm, 'usage', None):
                 print(f"LLM tokens reprise : {llm.usage['total_tokens']} "
                       f"(raisonnement : {llm.usage['reasoning_tokens']})", flush=True)
+            return 'partial' if failures else 'success'
+        finally:
+            db.close()
+
+
+def sync_pdfs(root, cfg):
+    """Rattacher les PDF déjà présents à Zotero Desktop, sans OpenAlex ni LLM.
+
+    La table pdf_imports enregistre uniquement les importations réussies.
+    La vérification des attachements existants reste assurée par Zotero.attach.
+    """
+    mode = cfg.get('zotero', {}).get(
+        'attachment_mode', os.getenv('ZOTERO_ATTACHMENT_MODE', 'remote')
+    )
+    if mode != 'local':
+        print('sync-pdfs : mode Zotero local requis '
+              '(zotero.attachment_mode: local ou ZOTERO_ATTACHMENT_MODE=local)', flush=True)
+        return 'partial'
+
+    root = Path(root)
+    data = root / 'data'
+    data.mkdir(exist_ok=True)
+    with FileLock(str(data / 'run.lock'), timeout=0):
+        db = connect(data / 'watch.db')
+        try:
+            db.execute('CREATE TABLE IF NOT EXISTS pdf_imports '
+                       '(paper_id TEXT PRIMARY KEY, zotero_key TEXT NOT NULL)')
+            db.commit()
+            rows = db.execute("""
+                SELECT p.id, p.zotero_key
+                FROM papers p
+                LEFT JOIN pdf_imports i ON i.paper_id=p.id AND i.zotero_key=p.zotero_key
+                WHERE p.zotero_key IS NOT NULL AND i.paper_id IS NULL
+                ORDER BY p.id
+            """).fetchall()
+            pending = [
+                (row['id'], row['zotero_key'], data / 'pdf' / (row['id'] + '.pdf'))
+                for row in rows
+                if (data / 'pdf' / (row['id'] + '.pdf')).is_file()
+            ]
+            if not pending:
+                print('sync-pdfs : aucun PDF local en attente', flush=True)
+                return 'success'
+
+            try:
+                zot = Zotero()
+                if 'zotero' in cfg:
+                    zot.configure(cfg['zotero'])
+            except Exception as error:
+                print('sync-pdfs : connexion Zotero impossible '
+                      f'({type(error).__name__}) ; fichiers conservés localement', flush=True)
+                return 'partial'
+
+            synced, failures = 0, 0
+            for paper_id, zotero_key, pdf_path in pending:
+                try:
+                    zot.attach(zotero_key, pdf_path)
+                    db.execute('INSERT OR REPLACE INTO pdf_imports VALUES (?,?)',
+                               (paper_id, zotero_key))
+                    db.commit()
+                    synced += 1
+                    print(f'sync-pdfs : PDF {paper_id} rattaché à Zotero', flush=True)
+                except Exception as error:
+                    failures += 1
+                    print(f'sync-pdfs : PDF {paper_id} en attente '
+                          f'({type(error).__name__}) ; fichier conservé', flush=True)
+
+            print(f'sync-pdfs : {synced} PDF synchronisé(s), '
+                  f'{failures} échec(s)', flush=True)
             return 'partial' if failures else 'success'
         finally:
             db.close()
