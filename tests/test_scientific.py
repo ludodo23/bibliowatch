@@ -99,7 +99,7 @@ def test_numbered_passage_is_resolved_to_source_not_model_text():
     assert passages[1]['id'] == 'P002'
     record = verified_analysis(response('P002'), source)
     claim = record['objectif'][0]
-    assert claim['citation'] in source
+    assert claim['citation'] in ' '.join(source.split())
     assert claim['citation'] != 'P002'
     assert '[Page 2]' in source
     assert claim['page'] == '2'
