@@ -298,3 +298,43 @@ def test_quota_during_scoring_stops_further_llm_requests_and_marks_partial(
         assert db.execute('SELECT status FROM runs').fetchone()[0] == 'partial'
         events = [row['message'] for row in db.execute('SELECT message FROM events')]
         assert any('scoring arrêté après quota' in item for item in events)
+
+
+def test_run_one_article_accepts_partial_json_and_skips_digest_llm(
+    tmp_path, monkeypatch, pipeline_config, fake_services
+):
+    llm, zotero = fake_services
+    paper = Paper('Étude PIML avec preuve', abstract=SOURCE_TEXT)
+    llm.score.return_value = (90, 'Pertinent')
+    llm.ask.side_effect = None
+    llm.ask.return_value = json.dumps({
+        'methode': [{'affirmation': 'Données DNS filtrées', 'passage_id': 'P1'}]
+    })
+    monkeypatch.setitem(pipeline.SOURCES, 'fake', lambda *args: [paper])
+
+    assert pipeline.run(tmp_path, pipeline_config) == 'success'
+    llm.ask.assert_called_once()
+    with closing(connect(tmp_path / 'data/watch.db')) as db:
+        assert db.execute('SELECT status FROM decisions').fetchone()[0] == 'done'
+        assert db.execute('SELECT count(*) FROM digests').fetchone()[0] == 1
+    article = next((tmp_path / 'pages').glob('BW Article*.md')).read_text(encoding='utf-8')
+    digest = next((tmp_path / 'pages').glob('BW 2*.md')).read_text(encoding='utf-8')
+    assert 'Données DNS filtrées' in article
+    assert SOURCE_TEXT in article
+    assert 'Synthèse individuelle' in digest
+
+
+def test_run_partial_json_without_verified_fact_fails_safely(
+    tmp_path, monkeypatch, pipeline_config, fake_services
+):
+    llm, _ = fake_services
+    llm.score.return_value = (90, 'Pertinent')
+    llm.ask.side_effect = None
+    llm.ask.return_value = '{"pistes":["Étudier les lois de paroi"]}'
+    monkeypatch.setitem(pipeline.SOURCES, 'fake',
+                        lambda *args: [Paper('Article sans citation', abstract=SOURCE_TEXT)])
+    assert pipeline.run(tmp_path, pipeline_config) == 'partial'
+    assert llm.ask.call_count == 1
+    with closing(connect(tmp_path / 'data/watch.db')) as db:
+        assert db.execute('SELECT status FROM decisions').fetchone()[0] == 'error'
+    assert not list((tmp_path / 'pages').glob('BW Article*.md'))
