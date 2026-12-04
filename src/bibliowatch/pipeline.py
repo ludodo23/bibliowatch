@@ -152,12 +152,17 @@ def run(root,cfg,dry=False):
                 ranked=[]
                 for p in dedup(p for p in candidates if p.title):
                     db.execute('INSERT OR IGNORE INTO papers(id,payload) VALUES (?,?)',(p.key,json.dumps(asdict(p),ensure_ascii=False)))
+                    quota_hit=False
                     try: score,reason=llm.score(p,t); status='eligible' if score>=t['threshold'] else 'excluded'; ranked.append((score,p,reason)) if status=='eligible' else None
+                    except LLMQuotaError as e:
+                        score,reason,status=0,type(e).__name__,'error'
+                        errors.append(reason)
+                        quota_hit=True
                     except Exception as e:
                         score,reason,status=0,type(e).__name__,'error'
                         errors.append(reason)
                     db.execute('INSERT INTO decisions VALUES (?,?,?,?,?,?,?)',(rid,t['id'],p.key,score,reason,status,'')); db.commit()
-                    if isinstance(e, LLMQuotaError) if status == 'error' else False:
+                    if quota_hit:
                         event(f'{t["id"]}: scoring arrêté après quota LLM ({reason}); relancer run plus tard')
                         break
                 selected=sorted(ranked,key=lambda x:x[0],reverse=True)[:t['max_selected']]; notes=[]
