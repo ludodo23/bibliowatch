@@ -7,16 +7,18 @@ import json
 import re
 
 ANALYSIS_INSTRUCTION = (
-    "Analyse l'extrait uniquement et réponds en JSON, sans Markdown. "
+    "Analyse uniquement les passages numérotés transmis. Réponds en JSON, sans Markdown. "
     'Clés obligatoires : "objectif", "methode", "resultats", "limites", "pistes". '
-    "Les quatre premières clés contiennent chacune une liste d'objets "
-    '{"affirmation": "phrase", "citation": "copie littérale courte du texte fourni"}. '
+    "Les quatre premières clés contiennent chacune des objets "
+    '{"affirmation": "phrase courte", "passage_id": "P1"}. '
     '"pistes" est une liste de propositions de recherche (chaînes). '
-    "N'affirme jamais l'absence d'une information dans l'article entier quand "
-    "le texte est un extrait tronqué. Toute affirmation factuelle doit porter "
-    "une citation exactement présente dans le texte fourni (sinon l'omettre). "
-    "Pas de classification générique de niveau de preuve, ni randomisation "
-    "clinique, ni citation ou page inventée. Distingue faits et hypothèses."
+    "Pour chaque constat, sélectionne l'identifiant P... d'un passage fourni "
+    "qui le justifie réellement. NE RECOPIE PAS de citation et n'invente pas "
+    "de passage_id. Si aucun passage ne permet un constat, omets-le. "
+    "Si le texte est tronqué, ne présente jamais une information non observée "
+    "comme absente de l'article entier. Pas de classification générique de "
+    "niveau de preuve, ni randomisation clinique, ni chiffres ou pages inventés. "
+    "Distingue les faits de tes pistes/hypothèses."
 )
 DIGEST_INSTRUCTION = (
     "Compare uniquement les informations vérifiées des fiches fournies, "
@@ -64,31 +66,83 @@ def _page(source, quote):
     return hits[-1] if hits else None
 
 
-def verified_analysis(raw, source):
-    """Refuser les affirmations sans extrait littéralement retrouvé."""
+def source_passages(source, max_chars=440):
+    """Découper le texte source en morceaux citables sans en modifier les caractères.
+
+    Chaque passage conserve une sous-chaîne exacte du texte extrait du PDF.
+    """
+    if not isinstance(source, str):
+        raise ValueError('Texte source non disponible')
+    parts = []
+    position = 0
+    while position < len(source):
+        limit = min(position + max_chars, len(source))
+        stop = limit
+        if limit < len(source):
+            boundary = max(source.rfind(' ', position + max_chars // 2, limit),
+                           source.rfind('\n', position + max_chars // 2, limit))
+            if boundary > position:
+                stop = boundary + 1
+        segment = source[position:stop]
+        if segment.strip():
+            before = source[:position]
+            marks = re.findall(r'\[Page (\d+)\]', before + segment)
+            parts.append({
+                'id': f'P{len(parts) + 1}',
+                'texte': segment,
+                'page': marks[-1] if marks else None,
+            })
+        position = stop
+    return parts
+
+
+def verified_analysis(raw, source, passages=None):
+    """N'accepter que des preuves appartenant à des extraits réellement transmis.
+
+    Un identifiant exact fournit la provenance du passage; il ne constitue PAS
+    une vérification sémantique de l'interprétation par le modèle.
+    Les anciennes réponses avec citation littérale restent prises en charge
+    seulement si aucun catalogue de passages n'est fourni.
+    """
     obj = _parse(raw, (*ANALYSIS_FIELDS, 'pistes'))
     result = {field: [] for field in (*ANALYSIS_FIELDS, 'pistes')}
+    catalog = {item['id']: item for item in passages} if passages is not None else None
     rejected = 0
     for field in ANALYSIS_FIELDS:
         for entry in obj[field]:
             if not isinstance(entry, dict):
                 raise ValueError('Analyse : entrée non structurée')
-            claim, quote = entry.get('affirmation'), entry.get('citation')
+            claim = entry.get('affirmation')
             if not isinstance(claim, str) or not claim.strip():
                 raise ValueError('Analyse : affirmation invalide')
-            if not isinstance(quote, str) or len(quote.strip()) < 12 or quote.strip() not in source:
-                rejected += 1
-                continue
-            quote = quote.strip()
-            result[field].append({'affirmation': _safe(claim), 'citation': _safe(quote[:400]),
-                                  'page': _page(source, quote)})
+            if catalog is not None:
+                passage_id = entry.get('passage_id')
+                if not isinstance(passage_id, str) or passage_id not in catalog:
+                    rejected += 1
+                    continue
+                segment = catalog[passage_id]
+                quote = segment['texte'].strip()
+                if len(quote) < 12:
+                    rejected += 1
+                    continue
+                page = segment['page']
+            else:
+                quote = entry.get('citation')
+                if not isinstance(quote, str) or len(quote.strip()) < 12 or quote.strip() not in source:
+                    rejected += 1
+                    continue
+                quote = quote.strip()
+                page = _page(source, quote)
+            result[field].append({'affirmation': _safe(claim),
+                                  'citation': _safe(quote[:400]), 'page': page})
     for idea in obj['pistes']:
         if not isinstance(idea, str):
             raise ValueError('Analyse : piste invalide')
         if idea.strip():
             result['pistes'].append(_safe(idea))
     if not any(result[field] for field in ANALYSIS_FIELDS):
-        raise ValueError('Analyse : aucune affirmation étayée par la source fournie')
+        raise ValueError(f'Analyse : aucune affirmation étayée par la source fournie '
+                         f'({rejected} preuve(s) rejetée(s) ; pas de nouvel appel LLM)')
     result['citations_rejetees'] = rejected
     return result
 
@@ -123,7 +177,7 @@ def render_article(title, doi, zotero_key, basis, record):
         lines.append(f'  - {_safe(item)}')
     if record['citations_rejetees']:
         lines.append(f'- **Provenance** : {record["citations_rejetees"]} '
-                     'affirmation(s) écartée(s), citation absente du texte transmis.')
+                     'affirmation(s) écartée(s), référence de passage absente du texte transmis.')
     return '\n'.join(lines) + '\n'
 
 
