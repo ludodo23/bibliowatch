@@ -118,13 +118,13 @@ def source_passages(source, max_chars=440):
         stop = limit
         # Préférer une fin de phrase ; conserver la chaîne source inchangée.
         if limit < len(source):
-            sentence_break = list(re.finditer(r'[.!?][ \\n]+(?=[A-ZÀ-Ü])',
+            sentence_break = list(re.finditer(r'[.!?][ \n]+(?=[A-ZÀ-Ü])',
                                               source[position + max_chars // 2:limit]))
             if sentence_break:
                 stop = position + max_chars // 2 + sentence_break[-1].end()
             else:
                 boundary = max(source.rfind(' ', position + max_chars // 2, limit),
-                               source.rfind('\\n', position + max_chars // 2, limit))
+                               source.rfind('\n', position + max_chars // 2, limit))
                 if boundary > position:
                     stop = boundary + 1
         # Ne jamais citer ensemble deux morceaux issus de pages différentes.
@@ -169,7 +169,7 @@ def verified_analysis(raw, source, passages=None):
                     rejected += 1
                     continue
                 segment = catalog[passage_id]
-                quote = re.sub(r'^\\[Page \\d+\\]\\s*', '', segment['texte'].strip()).strip()
+                quote = re.sub(r'^\[Page \d+\]\s*', '', segment['texte'].strip()).strip()
                 if len(quote) < 12:
                     rejected += 1
                     continue
