@@ -7,7 +7,7 @@ from .core import connect,now,dedup,write_note
 from .sources import SOURCES
 from .services import LLM,Zotero,fetch_pdf,ZoteroWriteError,LLMQuotaError
 from .scientific import (ANALYSIS_INSTRUCTION, DIGEST_INSTRUCTION, verified_analysis,
-                         render_article, parse_digest, render_digest)
+                         render_article, parse_digest, render_digest, source_passages)
 
 def compact_digest_notes(notes, max_chars=12000):
     """Limiter la taille par fiche en conservant titre et identifiant."""
@@ -259,7 +259,9 @@ def run(root,cfg,dry=False):
                                 cached=None
                         if cached is None:
                             raw=llm.ask(ANALYSIS_INSTRUCTION,{
-                                'title':p.title, 'basis':basis, 'text':text,
+                                'title':p.title, 'basis':basis,
+                                'passages': [{'id': passage['id'], 'text': passage['text']}
+                                             for passage in source_passages(text)],
                                 'partial_source':('tronqué' in basis or 'abstract' in basis.lower()),
                             })
                             verified=verified_analysis(raw,text)
