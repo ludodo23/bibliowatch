@@ -77,8 +77,11 @@ def source_passages(source, max_chars=450):
 
 
 def _page(source, quote):
-    before = source.split(quote, 1)[0]
-    hits = re.findall(r'\[Page (\d+)\]', before)
+    position = source.find(quote)
+    if position < 0:
+        return None
+    # Une balise [Page N] peut être contenue dans le passage lui-même.
+    hits = re.findall(r'\[Page (\d+)\]', source[:position + len(quote)])
     return hits[-1] if hits else None
 
 
