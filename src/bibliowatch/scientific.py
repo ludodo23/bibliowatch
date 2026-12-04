@@ -8,10 +8,12 @@ import re
 
 ANALYSIS_INSTRUCTION = (
     "Analyse uniquement les passages numérotés transmis. Réponds en JSON, sans Markdown. "
-    'Clés obligatoires : "objectif", "methode", "resultats", "limites", "pistes". '
-    "Les quatre premières clés contiennent chacune des objets "
-    '{"affirmation": "phrase courte", "passage_id": "P1"}. '
-    '"pistes" est une liste de propositions de recherche (chaînes). '
+    'Rubriques possibles : "objectif", "methode", "resultats", "limites", "pistes". '
+    "Omettre les rubriques sans donnée sourcée (ou utiliser une liste vide []). "
+    "Pour les rubriques factuelles, une liste d'objets "
+    '{"affirmation": "phrase factuelle brève", "passage_id": "P1"}. '
+    '"pistes" est une liste de propositions de recherche (chaînes) ; '
+    "si aucune donnée ne permet un constat, renvoyer un objet JSON vide {}. "
     "Pour chaque constat, sélectionne l'identifiant P... d'un passage fourni "
     "qui le justifie réellement. NE RECOPIE PAS de citation et n'invente pas "
     "de passage_id. Si aucun passage ne permet un constat, omets-le. "
@@ -23,7 +25,8 @@ ANALYSIS_INSTRUCTION = (
 DIGEST_INSTRUCTION = (
     "Compare uniquement les informations vérifiées des fiches fournies, "
     "sans extrapoler au-delà des extraits. JSON uniquement, sans Markdown : "
-    'clés "convergences", "divergences", "limites", "pistes" ; '
+    'rubriques possibles "convergences", "divergences", "limites", "pistes" ; '
+    "omettre les rubriques sans donnée (ou utiliser []). "
     "chaque clé est une liste d'objets "
     '{"affirmation": "phrase concise", "articles": ["identifiant de fiche"]}. '
     "Cite uniquement les identifiants exactement fournis, au moins un. "
@@ -49,11 +52,20 @@ def _parse(raw, fields):
         obj = json.loads(raw)
     except json.JSONDecodeError as error:
         raise ValueError('Réponse LLM scientifique : JSON invalide') from error
-    if not isinstance(obj, dict) or any(
-        field not in obj or not isinstance(obj[field], list) for field in fields
-    ):
-        raise ValueError('Réponse LLM scientifique : schéma incomplet')
-    return obj
+    if not isinstance(obj, dict):
+        raise ValueError('Réponse LLM scientifique : racine JSON non objet')
+    # Les rubriques absentes équivalent à « aucune donnée étayée trouvée »,
+    # jamais à des faits implicitement confirmés.
+    malformed = [field for field in fields
+                 if field in obj and not isinstance(obj[field], list)]
+    if malformed:
+        present = [field for field in fields if field in obj]
+        raise ValueError(
+            'Réponse LLM scientifique : type invalide pour '
+            + ', '.join(malformed) + ' ; rubriques reconnues : '
+            + (', '.join(present) or 'aucune')
+        )
+    return {field: obj.get(field, []) for field in fields}
 
 
 def _safe(value):
