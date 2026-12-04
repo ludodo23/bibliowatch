@@ -10,11 +10,11 @@ ANALYSIS_INSTRUCTION = (
     "Analyse l'extrait uniquement et réponds en JSON, sans Markdown. "
     'Clés obligatoires : "objectif", "methode", "resultats", "limites", "pistes". '
     "Les quatre premières clés contiennent chacune une liste d'objets "
-    '{"affirmation": "phrase", "citation": "copie littérale courte du texte fourni"}. '
+    '{"affirmation": "phrase", "citation": "identifiant P001 du passage justificatif"}. '
     '"pistes" est une liste de propositions de recherche (chaînes). '
     "N'affirme jamais l'absence d'une information dans l'article entier quand "
     "le texte est un extrait tronqué. Toute affirmation factuelle doit porter "
-    "une citation exactement présente dans le texte fourni (sinon l'omettre). "
+    "un identifiant de passage fourni (ex. P001) ; n'invente aucun identifiant. "
     "Pas de classification générique de niveau de preuve, ni randomisation "
     "clinique, ni citation ou page inventée. Distingue faits et hypothèses."
 )
@@ -58,6 +58,24 @@ def _safe(value):
     return re.sub(r'\s+', ' ', str(value)).replace('[[', '［［').replace(']]', '］］').strip()
 
 
+def source_passages(source, max_chars=450):
+    """Découper le texte en blocs repérés, sans demander au LLM de le recopier."""
+    passages = []
+    pos = 0
+    while pos < len(source):
+        end = min(len(source), pos + max_chars)
+        if end < len(source):
+            boundary = source.rfind(' ', pos + max_chars // 2, end)
+            if boundary > pos:
+                end = boundary + 1
+        segment = source[pos:end]
+        if segment.strip():
+            passages.append({'id': f'P{len(passages) + 1:03d}',
+                             'text': segment.strip(), 'offset': pos})
+        pos = end
+    return passages
+
+
 def _page(source, quote):
     before = source.split(quote, 1)[0]
     hits = re.findall(r'\[Page (\d+)\]', before)
@@ -69,6 +87,7 @@ def verified_analysis(raw, source):
     obj = _parse(raw, (*ANALYSIS_FIELDS, 'pistes'))
     result = {field: [] for field in (*ANALYSIS_FIELDS, 'pistes')}
     rejected = 0
+    passages = source_passages(source)
     for field in ANALYSIS_FIELDS:
         for entry in obj[field]:
             if not isinstance(entry, dict):
@@ -76,12 +95,28 @@ def verified_analysis(raw, source):
             claim, quote = entry.get('affirmation'), entry.get('citation')
             if not isinstance(claim, str) or not claim.strip():
                 raise ValueError('Analyse : affirmation invalide')
-            if not isinstance(quote, str) or len(quote.strip()) < 12 or quote.strip() not in source:
+            if not isinstance(quote, str):
                 rejected += 1
                 continue
             quote = quote.strip()
-            result[field].append({'affirmation': _safe(claim), 'citation': _safe(quote[:400]),
-                                  'page': _page(source, quote)})
+            # Nouveau contrat : choisir un identifiant créé par Python.
+            matching = next((p for p in passages if p['id'] == quote), None)
+            if matching:
+                excerpt = matching['text'][:350]
+                page = _page(source[:matching['offset'] + len(matching['text'])], excerpt)
+            else:
+                # Compatibilité : citation littérale, avec normalisation des
+                # seuls espaces / retours ligne (jamais de correspondance floue).
+                parts = quote.split()
+                found = (re.search(r'\s+'.join(re.escape(part) for part in parts), source)
+                         if len(quote) >= 12 and parts else None)
+                if not found:
+                    rejected += 1
+                    continue
+                excerpt = found.group(0)[:350]
+                page = _page(source, found.group(0))
+            result[field].append({'affirmation': _safe(claim), 'citation': _safe(excerpt),
+                                  'page': page})
     for idea in obj['pistes']:
         if not isinstance(idea, str):
             raise ValueError('Analyse : piste invalide')
