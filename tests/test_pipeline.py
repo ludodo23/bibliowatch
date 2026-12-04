@@ -13,7 +13,7 @@ SOURCE_TEXT = 'Une fermeture de turbulence est inférée à partir de données D
 
 def scientific_answer():
     return json.dumps({
-        'objectif': [{'affirmation': 'Proposer une fermeture', 'citation': SOURCE_TEXT}],
+        'objectif': [{'affirmation': 'Proposer une fermeture', 'passage_id': 'P1'}],
         'methode': [], 'resultats': [], 'limites': [],
         'pistes': ['Vérifier la transférabilité'],
     }, ensure_ascii=False)
