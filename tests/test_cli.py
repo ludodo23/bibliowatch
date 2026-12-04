@@ -71,3 +71,19 @@ def test_cli_resume_only_pending_digests(cli_root, monkeypatch, status, expected
     assert resume.call_args.args[0] == cli_root
     assert resume.call_args.args[1]['lookback_days'] == 14
     run.assert_not_called()
+
+@pytest.mark.parametrize('status, expected', [('success', 0), ('partial', 1)])
+def test_cli_sync_pdfs_has_no_llm_or_run(cli_root, monkeypatch, status, expected):
+    sync = Mock(return_value=status)
+    run = Mock()
+    resume = Mock()
+    monkeypatch.setattr(cli, 'sync_pdfs', sync)
+    monkeypatch.setattr(cli, 'run', run)
+    monkeypatch.setattr(cli, 'resume_digests', resume)
+    monkeypatch.setattr(sys, 'argv', ['bibliowatch', 'sync-pdfs', '--root', str(cli_root)])
+
+    assert cli.main() == expected
+    assert sync.call_args.args[0] == cli_root
+    assert sync.call_args.args[1]['lookback_days'] == 14
+    run.assert_not_called()
+    resume.assert_not_called()
