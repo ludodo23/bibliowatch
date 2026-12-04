@@ -187,3 +187,31 @@ def test_partial_analysis_missing_all_verified_evidence_is_not_saved():
     raw = json.dumps({'limites': [], 'pistes': ['Explorer le cas 3D']})
     with pytest.raises(ValueError, match='aucune affirmation étayée'):
         verified_analysis(raw, source, passages=source_passages(source))
+
+
+def test_invalid_research_ideas_are_omitted_but_verified_facts_survive():
+    source = '[Page 2] LES closure is inferred from filtered DNS fields.'
+    passages = source_passages(source)
+    raw = json.dumps({
+        'methode': [{'affirmation': 'Apprentissage à partir de DNS filtrées',
+                     'passage_id': 'P1'}],
+        'pistes': [
+            {'hypothese': 'Transfert non démontré vers RANS'},
+            'Étudier une adaptation vers RANS.',
+            None, 42, '', '  ',
+        ],
+    }, ensure_ascii=False)
+    record = verified_analysis(raw, source, passages=passages)
+    assert record['methode'][0]['page'] == '2'
+    assert record['pistes'] == ['Étudier une adaptation vers RANS.']
+    assert record['pistes_rejetees'] == 5
+    article = render_article('Étude LES', '', 'A1', 'extraits PDF sélectionnés (partiels)', record)
+    assert '5 piste(s) ignorée(s)' in article
+    assert 'Transfert non démontré' not in article
+
+
+def test_invalid_ideas_alone_do_not_count_as_verified_evidence():
+    source = '[Page 1] Filtered DNS is evaluated in a numerical experiment.'
+    raw = json.dumps({'pistes': [{'hypothese': 'Tester RANS'}]})
+    with pytest.raises(ValueError, match='aucune affirmation étayée'):
+        verified_analysis(raw, source, passages=source_passages(source))
