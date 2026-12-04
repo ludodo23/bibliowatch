@@ -19,6 +19,7 @@ nav:
   - Architecture V1: architecture.md
   - Séquence des appels: sequence.md
   - Exploitation et publication: exploitation.md
+  - Recette V1 et gel: recette-v1.md
   - Roadmap: ROADMAP.md
 markdown_extensions:
   - admonition
