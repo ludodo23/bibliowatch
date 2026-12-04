@@ -137,7 +137,7 @@ def sync_pdfs(root, cfg):
                 FROM papers p
                 LEFT JOIN pdf_imports i ON i.paper_id=p.id AND i.zotero_key=p.zotero_key
                 WHERE p.zotero_key IS NOT NULL AND i.paper_id IS NULL
-                ORDER BY p.id
+                ORDER BY p.rowid
             """).fetchall()
             pending = [
                 (row['id'], row['zotero_key'], data / 'pdf' / (row['id'] + '.pdf'))
