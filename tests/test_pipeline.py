@@ -1,3 +1,4 @@
+import json
 from contextlib import closing
 from unittest.mock import Mock, call
 
@@ -6,16 +7,35 @@ import pytest
 from bibliowatch import pipeline
 from bibliowatch.core import Paper,connect
 
+
+SOURCE_TEXT = 'Une fermeture de turbulence est inférée à partir de données DNS filtrées.'
+
+
+def scientific_answer():
+    return json.dumps({
+        'objectif': [{'affirmation': 'Proposer une fermeture', 'citation': SOURCE_TEXT}],
+        'methode': [], 'resultats': [], 'limites': [],
+        'pistes': ['Vérifier la transférabilité'],
+    }, ensure_ascii=False)
+
+
+def digest_answer(ids):
+    return json.dumps({
+        'convergences': [{'affirmation': 'Comparaison à vérifier', 'articles': ids}],
+        'divergences': [], 'limites': [], 'pistes': [],
+    }, ensure_ascii=False)
+
+
 def test_pipeline(tmp_path,monkeypatch):
     class FakeLLM:
         def __init__(self,limit): pass
         def score(self,p,t): return 90,'pertinent'
-        def ask(self,*args): return 'Synthèse de test'
+        def ask(self,*args): return scientific_answer()
     class FakeZotero:
         def collection(self,name): return 'COL'
         def import_paper(self,p,c): return 'KEY'
     monkeypatch.setattr(pipeline,'LLM',FakeLLM); monkeypatch.setattr(pipeline,'Zotero',FakeZotero)
-    monkeypatch.setitem(pipeline.SOURCES,'fake',lambda *a:[Paper('Test',doi='10.1/a',abstract='Texte')])
+    monkeypatch.setitem(pipeline.SOURCES,'fake',lambda *a:[Paper('Test',doi='10.1/a',abstract=SOURCE_TEXT)])
     cfg=dict(max_llm_calls_per_run=10,lookback_days=14,max_results_per_query=10,max_pdf_mb=1,max_text_chars=1000,logseq_pages='pages',topics=[dict(id='test',name='Test',sources=['fake'],queries=['test'],threshold=70,max_selected=5)])
     assert pipeline.run(tmp_path,cfg,True)=='dry-run'; assert not (tmp_path/'pages').exists()
     assert pipeline.run(tmp_path,cfg)=='success'; assert len(list((tmp_path/'pages').glob('*.md')))==2
@@ -41,7 +61,12 @@ def pipeline_config():
 @pytest.fixture
 def fake_services(monkeypatch):
     llm = Mock(spec=pipeline.LLM)
-    llm.ask.return_value = 'Synthèse de test'
+    def answer(instruction, data):
+        if 'Compare uniquement' in instruction:
+            return digest_answer([item['id'] for item in data])
+        return scientific_answer()
+    llm.ask.side_effect = answer
+    monkeypatch.setattr(pipeline, 'fetch_pdf', lambda *args: (None, SOURCE_TEXT, 'abstract'))
     zotero = Mock(spec=pipeline.Zotero)
     zotero.collection.return_value = 'COL'
     zotero.import_paper.return_value = 'KEY'
@@ -121,7 +146,7 @@ def test_local_pdf_retry_without_rediscovery(tmp_path, monkeypatch, pipeline_con
         path = directory / (p.key + '.pdf')
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b'%PDF-test')
-        return path, 'Texte', 'texte intégral'
+        return path, SOURCE_TEXT, 'texte intégral'
     monkeypatch.setattr(pipeline, 'fetch_pdf', cached_pdf)
     zotero.attach.side_effect = ConnectionError('Zotero fermé')
     assert pipeline.run(tmp_path, pipeline_config) == 'partial'
@@ -148,23 +173,26 @@ def test_failed_digest_is_persisted_and_resumed_without_reanalysis(
     tmp_path, monkeypatch, pipeline_config, fake_services
 ):
     llm, zotero = fake_services
-    paper = Paper('Étude résiliente', doi='10.1/keep')
+    papers = [Paper('Étude résiliente A', doi='10.1/keep'),
+              Paper('Étude résiliente B', doi='10.1/keep-b')]
     llm.score.return_value = (95, 'Pertinent')
-    llm.ask.side_effect = ['Analyse de test', RuntimeError('429 quota atteint')]
-    monkeypatch.setitem(pipeline.SOURCES, 'fake', lambda *args: [paper])
+    llm.ask.side_effect = [scientific_answer(), scientific_answer(),
+                           RuntimeError('429 quota atteint')]
+    monkeypatch.setitem(pipeline.SOURCES, 'fake', lambda *args: papers)
 
     assert pipeline.run(tmp_path, pipeline_config) == 'partial'
     with closing(connect(tmp_path / 'data/watch.db')) as db:
         assert db.execute('SELECT status FROM runs').fetchone()[0] == 'partial'
         assert db.execute('SELECT count(*) FROM pending_digests').fetchone()[0] == 1
         assert db.execute('SELECT count(*) FROM digests').fetchone()[0] == 0
-        assert db.execute('SELECT analysis FROM papers').fetchone()[0] == 'Analyse de test'
-        assert db.execute('SELECT status FROM decisions').fetchone()[0] == 'done'
-    assert len(list((tmp_path / 'pages').glob('BW Article*.md'))) == 1
+        assert db.execute('SELECT count(*) FROM papers WHERE analysis IS NOT NULL').fetchone()[0] == 2
+        assert db.execute('SELECT count(*) FROM decisions WHERE status="done"').fetchone()[0] == 2
+    assert len(list((tmp_path / 'pages').glob('BW Article*.md'))) == 2
 
     llm.ask.reset_mock()
     llm.ask.side_effect = None
-    llm.ask.return_value = 'Synthèse reprise'
+    ids = ['BW Article ' + p.key for p in papers]
+    llm.ask.return_value = digest_answer(ids)
     llm.score.reset_mock()
     zotero.reset_mock()
 
@@ -174,7 +202,7 @@ def test_failed_digest_is_persisted_and_resumed_without_reanalysis(
     monkeypatch.setitem(pipeline.SOURCES, 'fake', no_source)
     assert pipeline.resume_digests(tmp_path, pipeline_config) == 'success'
     llm.ask.assert_called_once()
-    assert 'Synthèse reprise' in next((tmp_path / 'pages').glob('BW 2*.md')).read_text(encoding='utf-8')
+    assert 'Synthèse transversale' in next((tmp_path / 'pages').glob('BW 2*.md')).read_text(encoding='utf-8')
     llm.score.assert_not_called()
     zotero.import_paper.assert_not_called()
     with closing(connect(tmp_path / 'data/watch.db')) as db:
@@ -187,10 +215,11 @@ def test_failed_digest_is_persisted_and_resumed_without_reanalysis(
 
 def test_failed_resume_keeps_pending_digest(tmp_path, monkeypatch, pipeline_config, fake_services):
     llm, _ = fake_services
-    paper = Paper('Étude')
+    papers = [Paper('Étude A'), Paper('Étude B')]
     llm.score.return_value = (99, 'Pertinent')
-    llm.ask.side_effect = ['Analyse de test', RuntimeError('429'), RuntimeError('429')]
-    monkeypatch.setitem(pipeline.SOURCES, 'fake', lambda *args: [paper])
+    llm.ask.side_effect = [scientific_answer(), scientific_answer(),
+                           RuntimeError('429'), RuntimeError('429')]
+    monkeypatch.setitem(pipeline.SOURCES, 'fake', lambda *args: papers)
 
     assert pipeline.run(tmp_path, pipeline_config) == 'partial'
     assert pipeline.resume_digests(tmp_path, pipeline_config) == 'partial'
@@ -231,7 +260,6 @@ def test_resume_recovers_digest_from_legacy_failed_run(
         )
         db.commit()
 
-    llm.ask.return_value = 'Synthèse ancienne reconstituée'
     assert pipeline.resume_digests(tmp_path, pipeline_config) == 'success'
     llm.score.assert_not_called()
     zotero.import_paper.assert_not_called()
@@ -239,10 +267,10 @@ def test_resume_recovers_digest_from_legacy_failed_run(
     with closing(connect(tmp_path / 'data/watch.db')) as db:
         assert db.execute('SELECT count(*) FROM pending_digests').fetchone()[0] == 0
         assert db.execute('SELECT run_id FROM digests').fetchone()[0] == 7
-    llm.ask.assert_called_once()
-    notes = llm.ask.call_args.args[1]
-    assert notes[0]['title'] == paper.title
-    assert notes[0]['analysis'] == 'Fiche existante'
+    llm.ask.assert_not_called()
+    content = next((tmp_path / 'pages').glob('BW 2*.md')).read_text(encoding='utf-8')
+    assert 'Synthèse individuelle' in content
+    assert '[[BW Article ' + paper.key + ']]' in content
 
 
 def test_quota_during_scoring_stops_further_llm_requests_and_marks_partial(
