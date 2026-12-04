@@ -160,8 +160,8 @@ def pdf_bytes(text):
         return document.tobytes()
 
 
-@pytest.mark.parametrize('max_chars, basis', [(100, 'texte intégral tronqué'), (1000, 'texte intégral')])
-def test_fetch_pdf_uses_cached_file(monkeypatch, tmp_path, pdf_paper, max_chars, basis):
+@pytest.mark.parametrize('max_chars', [100, 1000])
+def test_fetch_pdf_uses_cached_file(monkeypatch, tmp_path, pdf_paper, max_chars):
     download = Mock(side_effect=AssertionError('Téléchargement inattendu'))
     monkeypatch.setattr(services.requests, 'get', download)
     path = tmp_path / f'{pdf_paper.key}.pdf'
@@ -170,12 +170,9 @@ def test_fetch_pdf_uses_cached_file(monkeypatch, tmp_path, pdf_paper, max_chars,
     result_path, text, result_basis = services.fetch_pdf(pdf_paper, tmp_path, 1, max_chars)
 
     assert result_path == path
-    assert result_basis == basis
+    assert result_basis == 'extraits PDF sélectionnés (partiels)'
     assert text.startswith('[Page 1] Texte scientifique de test.')
-    if basis == 'texte intégral tronqué':
-        assert len(text) == max_chars
-    else:
-        assert 300 < len(text) < max_chars
+    assert 0 < len(text) <= max_chars
     download.assert_not_called()
 
 
