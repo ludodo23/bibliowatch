@@ -7,19 +7,27 @@ import json
 import re
 
 ANALYSIS_INSTRUCTION = (
-    "Analyse uniquement les passages numérotés transmis. Réponds en JSON, sans Markdown. "
-    'Format attendu : {"objectif": [], "methode": [], "resultats": [], "limites": [], "pistes": []}. '
-    "Pour une rubrique inconnue, écris []. Remplis seulement les rubriques appuyées par la source. "
-    "Les quatre premières listes contiennent chacune des objets "
-    '{"affirmation": "phrase courte", "passage_id": "P1"}. '
-    '"pistes" est une liste de propositions de recherche (chaînes). '
-    "Pour chaque constat, sélectionne l'identifiant P... d'un passage fourni "
-    "qui le justifie réellement. NE RECOPIE PAS de citation et n'invente pas "
-    "de passage_id. Si aucun passage ne permet un constat, omets-le. "
-    "Si le texte est tronqué, ne présente jamais une information non observée "
-    "comme absente de l'article entier. Pas de classification générique de "
-    "niveau de preuve, ni randomisation clinique, ni chiffres ou pages inventés. "
-    "Distingue les faits de tes pistes/hypothèses."
+    "Tu analyses une publication CFD/PIML à partir d'extraits PDF partiels et paginés. "
+    "Réponds uniquement en JSON français selon le format "
+    '{"objectif": [], "methode": [], "resultats": [], "limites": [], "pistes": []}. '
+    'Chaque fait est un objet {"affirmation": "phrase courte", "passage_id": "P1"}. '
+    "Les pistes sont des chaînes de caractères clairement hypothétiques. "
+    "N'utilise que les identifiants P... présents et dont le passage JUSTIFIE "
+    "directement la phrase. Une référence de passage ne dispense pas de "
+    "vérifier le sens de ce passage. Ne copie pas les extraits. "
+    "OBJECTIF : la contribution spécifique des auteurs, PAS une définition "
+    "générale de LES/RANS. METHODE : données, modèles, inférence et validation "
+    "réellement décrits ; ne laisse vide que si l'extrait est insuffisant. "
+    "RESULTATS : limiter chaque constat aux cas, dimensions et références "
+    "réellement étudiés ; pas de chiffres inventés. Ne confonds pas LES, RANS "
+    "ou amélioration en CFD pariétale. Une ressemblance structurelle avec "
+    "RANS ne prouve aucune validation RANS. LIMITES : documentées dans la source "
+    "seulement, sans prétendre qu'un élément absent de l'extrait est absent "
+    "de l'article complet. PISTES : séparer strictement hypothèses LES vers "
+    "RANS/paroi des résultats démontrés, sans répéter une méthode déjà réalisée. "
+    "Utilise la terminologie LES, contraintes sous-maille, DNS, a priori, "
+    "a posteriori, RANS sans traductions approximatives. "
+    "Ne fabrique ni citation, ni page, ni niveau de preuve clinique."
 )
 DIGEST_INSTRUCTION = (
     "Compare uniquement les informations vérifiées des fiches fournies, "
@@ -178,7 +186,7 @@ def verified_analysis(raw, source, passages=None):
 
 
 def _notice(basis):
-    if 'tronqué' in basis or 'abstract' in basis.lower():
+    if 'tronqué' in basis or 'partiel' in basis.lower() or 'abstract' in basis.lower():
         return ('Analyse partielle : une information non mentionnée dans cet '
                 'extrait peut être présente dans l’article complet.')
     return ('Analyse basée sur le texte extrait ; vérifier les interprétations '
@@ -190,7 +198,7 @@ def render_article(title, doi, zotero_key, basis, record):
              f'- **Titre** : {_safe(title)}', f'- **DOI** : {_safe(doi) if doi else "non disponible"}',
              f'- **Zotero** : zotero://select/library/items/{zotero_key}',
              f'- **Source** : {_safe(basis)}', f'- **Prudence** : {_notice(basis)}',
-             '- **Provenance** : citations retrouvées dans le texte fourni ; '
+             '- **Provenance** : références de passages retrouvées dans le texte fourni ; '
              'leur interprétation scientifique reste à vérifier.']
     for field in ANALYSIS_FIELDS:
         lines.append(f'- **{LABELS[field]}**')
