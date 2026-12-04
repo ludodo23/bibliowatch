@@ -102,7 +102,7 @@ La commande vérifie la syntaxe YAML, les clés obligatoires, types et bornes nu
 
 ## Fiabilité des analyses scientifiques et des notes Logseq
 
-La sortie du LLM pour les fiches est désormais une structure JSON contrôlée par Python : objectif, méthode, résultats, limites et pistes. Une affirmation sans **citation textuelle retrouvée dans l'extrait PDF ou l'abstract transmis** n'est pas reprise comme fait. Le Markdown Logseq est généré côté Python, et les sources tronquées sont explicitement signalées. Les synthèses hebdomadaires distinguent 0, 1 et plusieurs articles ; le cas d'un seul article n'invente aucune convergence entre études et ne sollicite pas le LLM à nouveau.
+La sortie du LLM pour les fiches est désormais une structure JSON contrôlée par Python : objectif, méthode, résultats, limites et pistes. Une affirmation sans **identifiant valide de passage extrait du PDF ou de l'abstract** n'est pas reprise comme fait ; Python ajoute l'extrait original à la note, sans exiger une copie caractère par caractère par le modèle. Le Markdown Logseq est généré côté Python, et les sources tronquées sont explicitement signalées. Les synthèses hebdomadaires distinguent 0, 1 et plusieurs articles ; le cas d'un seul article n'invente aucune convergence entre études et ne sollicite pas le LLM à nouveau.
 
 La validation de la présence d'une citation **n'est pas une validation scientifique** de l'interprétation. Relire le PDF reste nécessaire. Voir le [guide d'exploitation](docs/exploitation.md#qualite-scientifique-provenance-et-notes-logseq). Les anciennes notes sont préservées.
 
