@@ -262,3 +262,45 @@ def test_limitations_are_never_reclassified_by_deterministic_python(limited_scop
     )
     assert obj['limites'][0]['affirmation'] == limited_scope
     assert obj['limites'][0]['citation'] in text
+
+
+def test_reanalysis_drops_unattributed_limitation_without_another_llm_call(tmp_path, monkeypatch):
+    paper = Paper(title='Étude CFD RANS', doi='10.1/limits')
+    with connect(tmp_path / 'data/watch.db') as db:
+        db.execute(
+            'INSERT INTO papers (id, payload, zotero_key) VALUES (?,?,?)',
+            (paper.key, json.dumps(asdict(paper)), 'TESTKEY'),
+        )
+        db.commit()
+    folder = tmp_path / 'data/pdf'
+    folder.mkdir(exist_ok=True)
+    make_pdf(folder / (paper.key + '.pdf'))
+    llm = Mock()
+    llm.usage = dict(prompt_tokens=90, completion_tokens=30, total_tokens=120)
+
+    def answer(prompt, data):
+        fragment = next(p for p in data['passages'] if 'filtered DNS' in p['texte'])
+        return json.dumps({
+            'methode': [{
+                'affirmation': 'Apprentissage à partir de DNS filtrées.',
+                'passage_id': fragment['id'],
+            }],
+            'limites': [{
+                'affirmation': 'Le nouveau modèle ne généralise pas aux parois.',
+                'passage_id': fragment['id'],
+                'cible': 'modele',
+                'indice_cible': 'failure near walls',
+            }],
+        }, ensure_ascii=False)
+
+    llm.ask.side_effect = answer
+    monkeypatch.setattr(reanalysis, 'LLM', lambda limit: llm)
+    note_path, _ = reanalysis.reanalyze(
+        tmp_path, {'max_text_chars': 1100, 'max_llm_calls_per_run': 1},
+        paper.key,
+    )
+    text = note_path.read_text(encoding='utf-8')
+    assert 'Apprentissage à partir de DNS filtrées' in text
+    assert 'Le nouveau modèle ne généralise pas' not in text
+    assert '1 limitation(s) non retenue(s)' in text
+    llm.ask.assert_called_once()
