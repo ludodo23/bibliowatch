@@ -17,10 +17,8 @@ def list_local_pdfs(root, limit=30):
     pdf_dir = root / 'data' / 'pdf'
     if not db_path.is_file():
         raise FileNotFoundError('Base locale absente : data/watch.db')
-    if not pdf_dir.is_dir():
-        return [], [], 0
     files = sorted(
-        p for p in pdf_dir.glob('*.pdf')
+        p for p in (pdf_dir.glob('*.pdf') if pdf_dir.is_dir() else [])
         if re.fullmatch(r'[0-9a-f]{24}', p.stem) and p.is_file()
     )
     existing_ids = {p.stem for p in files}
