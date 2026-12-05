@@ -253,7 +253,7 @@ def run(root,cfg,dry=False):
                         if old['analysis'] and old['basis']==basis:
                             try:
                                 cached=json.loads(old['analysis'])
-                                if not isinstance(cached,dict) or cached.get('schema')!=5 or cached.get('source_hash')!=source_hash:
+                                if not isinstance(cached,dict) or cached.get('schema')!=6 or cached.get('source_hash')!=source_hash:
                                     cached=None
                             except (ValueError,TypeError):
                                 cached=None
@@ -263,10 +263,10 @@ def run(root,cfg,dry=False):
                                 'title':p.title, 'basis':basis, 'passages':[
                                     {'id':item['id'],'texte':item['texte']} for item in excerpts
                                 ],
-                                'partial_source':('tronqué' in basis or 'abstract' in basis.lower()),
+                                'partial_source':('tronqué' in basis or 'partiel' in basis.lower() or 'abstract' in basis.lower()),
                             })
                             verified=verified_analysis(raw,text,passages=excerpts)
-                            cached={'schema':5,'source_hash':source_hash,'verified':verified}
+                            cached={'schema':6,'source_hash':source_hash,'verified':verified}
                         else:
                             verified=cached['verified']
                         analysis=json.dumps(cached,ensure_ascii=False)
