@@ -10,7 +10,11 @@ ANALYSIS_INSTRUCTION = (
     "Tu analyses une publication CFD/PIML à partir d'extraits PDF partiels et paginés. "
     "Réponds uniquement en JSON français selon le format "
     '{"objectif": [], "methode": [], "resultats": [], "limites": [], "pistes": []}. '
-    'Chaque fait est un objet {"affirmation": "phrase courte", "passage_id": "P1"}. '
+    'Pour objectif, methode et resultats, chaque fait est un objet '
+    '{"affirmation": "phrase courte", "passage_id": "P1"}. '
+    'Pour limites, chaque fait doit en plus contenir "cible" (une des valeurs '
+    '"modele", "comparateurs", "protocole") et "indice_cible" (un bout de texte '
+    'LITTÉRAL du même passage, 8 caractères minimum, nommant le sujet concerné). '
     'PISTES : toujours une liste de chaînes JSON, par exemple '
     '["Explorer le transfert vers RANS."], jamais une liste d\'objets. '
     "N'utilise que les identifiants P... présents et dont le passage JUSTIFIE "
@@ -27,11 +31,22 @@ ANALYSIS_INSTRUCTION = (
     "chiffres inventés. Distinguer une amélioration LES démontrée d'une "
     "ressemblance structurelle avec RANS : cette ressemblance ne constitue "
     "pas une validation RANS ni une amélioration en CFD pariétale. "
-    "LIMITES : attribuer explicitement chaque limite au bon objet "
-    "(nouveau modèle, modèles concurrents, protocole de benchmark ou "
-    "extrait disponible). Ne pas attribuer au modèle proposé une limite "
-    "constatée seulement sur les modèles comparés. Ne pas traiter une "
-    "information absente de l'extrait comme absente de l'article complet. "
+    "LIMITES : n'en proposer que si une faiblesse, une restriction ou "
+    "une réserve est réellement formulée dans le passage. Il ne suffit pas "
+    "qu'un passage décrive une comparaison, un benchmark ou une différence. "
+    "Pour chaque limite, désigner son sujet dans indice_cible : un fragment "
+    "exact du texte fourni. cible=modele UNIQUEMENT quand la citation "
+    "attribue explicitement la limite au nouveau modèle ; "
+    "cible=comparateurs pour les autres modèles ; "
+    "cible=protocole pour une restriction de l'évaluation. "
+    "Exemple : une difficulté générale de backscatter pour les modèles LES "
+    "ne démontre pas une défaillance propre du nouveau modèle. "
+    "Une comparaison avec sept architectures n'est pas automatiquement une "
+    "limite, pas plus qu'une liste de benchmarks ne prouve l'absence de "
+    "validation RANS. Si la cible ou la limitation est ambiguë, retourne "
+    "limites=[] : abstention préférable à une attribution inventée. "
+    "L'absence d'une information dans les extraits n'est pas une limitation "
+    "documentée de l'étude complète. "
     "PISTES : séparer strictement hypothèses LES vers "
     "RANS/paroi des résultats démontrés, sans répéter une méthode déjà réalisée. "
     "Utilise la terminologie LES, contraintes sous-maille, DNS, a priori, "
@@ -50,6 +65,12 @@ DIGEST_INSTRUCTION = (
 )
 ANALYSIS_FIELDS = ('objectif', 'methode', 'resultats', 'limites')
 DIGEST_FIELDS = ('convergences', 'divergences', 'limites', 'pistes')
+LIMIT_TARGETS = ('modele', 'comparateurs', 'protocole')
+LIMIT_TITLES = {
+    'modele': 'Limites du modèle étudié',
+    'comparateurs': 'Limites des modèles comparés',
+    'protocole': "Limites du protocole d’évaluation",
+}
 LABELS = {'objectif': 'Objectif', 'methode': 'Méthode', 'resultats': 'Résultats rapportés',
           'limites': 'Limites documentées', 'pistes': 'Pistes de recherche',
           'convergences': 'Convergences', 'divergences': 'Divergences'}
@@ -165,6 +186,7 @@ def verified_analysis(raw, source, passages=None):
     result = {field: [] for field in (*ANALYSIS_FIELDS, 'pistes')}
     catalog = {item['id']: item for item in passages} if passages is not None else None
     rejected = 0
+    rejected_targets = 0
     for field in ANALYSIS_FIELDS:
         for entry in obj[field]:
             if not isinstance(entry, dict):
@@ -190,8 +212,21 @@ def verified_analysis(raw, source, passages=None):
                     continue
                 quote = quote.strip()
                 page = _page(source, quote)
-            result[field].append({'affirmation': _safe(claim),
-                                  'citation': _safe(quote[:400]), 'page': page})
+            proof = {'affirmation': _safe(claim),
+                     'citation': _safe(quote[:400]), 'page': page}
+            if field == 'limites':
+                target = entry.get('cible')
+                hint = entry.get('indice_cible')
+                # Les limitations mal attribuées ne deviennent jamais
+                # des constats simplement parce que passage_id existe.
+                if (target not in LIMIT_TARGETS
+                        or not isinstance(hint, str)
+                        or len(hint.strip()) < 8
+                        or hint.strip().casefold() not in quote.casefold()):
+                    rejected_targets += 1
+                    continue
+                proof['cible'] = target
+            result[field].append(proof)
     rejected_ideas = 0
     for idea in obj['pistes']:
         # Les pistes sont des hypothèses, pas des constats factuels.
@@ -205,6 +240,7 @@ def verified_analysis(raw, source, passages=None):
         raise ValueError(f'Analyse : aucune affirmation étayée par la source fournie '
                          f'({rejected} preuve(s) rejetée(s) ; pas de nouvel appel LLM)')
     result['citations_rejetees'] = rejected
+    result['attributions_rejetees'] = rejected_targets
     result['pistes_rejetees'] = rejected_ideas
     return result
 
@@ -224,7 +260,7 @@ def render_article(title, doi, zotero_key, basis, record):
              f'- **Source** : {_safe(basis)}', f'- **Prudence** : {_notice(basis)}',
              '- **Provenance** : références de passages retrouvées dans le texte fourni ; '
              'leur interprétation scientifique reste à vérifier.']
-    for field in ANALYSIS_FIELDS:
+    for field in ('objectif', 'methode', 'resultats'):
         lines.append(f'- **{LABELS[field]}**')
         if not record[field]:
             lines.append('  - Aucun constat étayé par un extrait source.')
@@ -232,6 +268,22 @@ def render_article(title, doi, zotero_key, basis, record):
             where = f'page {entry["page"]}' if entry['page'] else 'extrait source'
             lines.append(f'  - {_safe(entry["affirmation"])}')
             lines.append(f'    - Citation ({where}) : « {_safe(entry["citation"])} »')
+    for target in LIMIT_TARGETS:
+        lines.append(f'- **{LIMIT_TITLES[target]}**')
+        entries = [item for item in record['limites'] if item.get('cible') == target]
+        if not entries:
+            lines.append('  - Aucune limite directement attribuée dans les extraits transmis.')
+        for entry in entries:
+            where = f'page {entry["page"]}' if entry['page'] else 'extrait source'
+            lines.append(f'  - {_safe(entry["affirmation"])}')
+            lines.append(f'    - Citation ({where}) : « {_safe(entry["citation"])} »')
+    lines.append('- **Points non vérifiables avec les extraits disponibles**')
+    lines.append('  - Les extraits sont partiels ; une absence de preuve ne démontre '
+                 'pas une absence de validation ou de résultat dans l’article complet.')
+    if record.get('attributions_rejetees', 0):
+        lines.append(f'  - {record["attributions_rejetees"]} limitation(s) '
+                     'non retenue(s), faute d’indice littéral permettant '
+                     'd’identifier leur cible dans le passage.')
     lines.append('- **Pistes de recherche (hypothèses)**')
     if not record['pistes']:
         lines.append('  - Aucune piste proposée.')

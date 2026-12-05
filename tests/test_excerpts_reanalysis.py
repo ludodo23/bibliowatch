@@ -239,13 +239,18 @@ def test_results_selection_preserves_second_benchmark_when_budget_allows():
     assert 'substantially improves' in verified['resultats'][0]['citation']
 
 
-@pytest.mark.parametrize('limited_scope', [
-    'Many existing LES models lose accuracy as delta increases.',
-    'Other baseline closures fail for coarse-grained fields.',
-    'The proposed model has not yet been assessed in wall-bounded turbulence.',
+@pytest.mark.parametrize('limited_scope,target,hint', [
+    ('Many existing LES models lose accuracy as delta increases.',
+     'comparateurs', 'existing LES models'),
+    ('Other baseline closures fail for coarse-grained fields.',
+     'comparateurs', 'baseline closures'),
+    ('The proposed model has not yet been assessed in wall-bounded turbulence.',
+     'modele', 'proposed model'),
 ])
-def test_limitations_are_never_reclassified_by_deterministic_python(limited_scope):
-    """Le LLM doit qualifier le sujet, Python ne déforme pas l'assertion."""
+def test_limitations_are_never_reclassified_by_deterministic_python(
+    limited_scope, target, hint
+):
+    """Le LLM désigne le sujet ; Python vérifie l'indice littéral."""
     from bibliowatch.excerpts import _pick_fragments
     candidates = [(0, 1, 'ABSTRACT. An LES closure is inferred for 2D turbulence.'),
                   (1, 9, 'CONCLUSION. ' + limited_scope)]
@@ -257,8 +262,52 @@ def test_limitations_are_never_reclassified_by_deterministic_python(limited_scop
         json.dumps({'limites': [{
             'affirmation': limited_scope,
             'passage_id': limitation['id'],
+            'cible': target, 'indice_cible': hint,
         }]}),
         text, passages=passages,
     )
     assert obj['limites'][0]['affirmation'] == limited_scope
+    assert obj['limites'][0]['cible'] == target
     assert obj['limites'][0]['citation'] in text
+
+
+def test_reanalysis_drops_unattributed_limitation_without_another_llm_call(tmp_path, monkeypatch):
+    paper = Paper(title='Étude CFD RANS', doi='10.1/limits')
+    with connect(tmp_path / 'data/watch.db') as db:
+        db.execute(
+            'INSERT INTO papers (id, payload, zotero_key) VALUES (?,?,?)',
+            (paper.key, json.dumps(asdict(paper)), 'TESTKEY'),
+        )
+        db.commit()
+    folder = tmp_path / 'data/pdf'
+    folder.mkdir(exist_ok=True)
+    make_pdf(folder / (paper.key + '.pdf'))
+    llm = Mock()
+    llm.usage = dict(prompt_tokens=90, completion_tokens=30, total_tokens=120)
+
+    def answer(prompt, data):
+        fragment = next(p for p in data['passages'] if 'filtered DNS' in p['texte'])
+        return json.dumps({
+            'methode': [{
+                'affirmation': 'Apprentissage à partir de DNS filtrées.',
+                'passage_id': fragment['id'],
+            }],
+            'limites': [{
+                'affirmation': 'Le nouveau modèle ne généralise pas aux parois.',
+                'passage_id': fragment['id'],
+                'cible': 'modele',
+                'indice_cible': 'failure near walls',
+            }],
+        }, ensure_ascii=False)
+
+    llm.ask.side_effect = answer
+    monkeypatch.setattr(reanalysis, 'LLM', lambda limit: llm)
+    note_path, _ = reanalysis.reanalyze(
+        tmp_path, {'max_text_chars': 1100, 'max_llm_calls_per_run': 1},
+        paper.key,
+    )
+    text = note_path.read_text(encoding='utf-8')
+    assert 'Apprentissage à partir de DNS filtrées' in text
+    assert 'Le nouveau modèle ne généralise pas' not in text
+    assert '1 limitation(s) non retenue(s)' in text
+    llm.ask.assert_called_once()
