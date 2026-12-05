@@ -188,3 +188,77 @@ def test_reanalysis_survives_malformed_idea_without_zotero_or_network(tmp_path, 
     assert 'Tester un transfert' not in md
     assert usage['total_tokens'] == 140
     llm.ask.assert_called_once()
+
+
+def _synthetic_les_passages():
+    """Situations inventées pour tests, ne décrivent aucune étude réelle."""
+    return [
+        (0, 1, 'ABSTRACT. We infer a closure for two-dimensional turbulent LES flows.'),
+        (1, 2, 'METHODS. Filtered DNS data are used for sparse model regression.'),
+        (2, 3, 'RESULTS. The new closure is structurally similar to RANS equations.'),
+        (3, 10, 'RESULTS. The inferred LES closure substantially improves accurate '
+                'predictions of local fluxes compared with widely used LES models '
+                'on the two-dimensional benchmark flows.'),
+        (4, 12, 'CONCLUSION. Transfer to RANS wall models remains untested.'),
+        (5, 15, 'RESULTS. The model was also compared with reference solutions '
+                'in a second numerical benchmark using relative error.'),
+    ]
+
+
+def test_results_selection_prioritizes_explicit_les_benchmark_over_rans_analogy():
+    from bibliowatch.excerpts import _pick_fragments
+    candidates = _synthetic_les_passages()
+    text = _pick_fragments(candidates, 430)
+    assert 'substantially improves' in text
+    assert '[Page 10]' in text
+    assert 'Filtered DNS' in text
+    assert 'closure for two-dimensional' in text
+    assert 'structurally similar to RANS' not in text
+    assert len(text) <= 430
+
+
+def test_results_selection_preserves_second_benchmark_when_budget_allows():
+    from bibliowatch.excerpts import _pick_fragments
+    candidates = _synthetic_les_passages()
+    text = _pick_fragments(candidates, 1100)
+    assert 'substantially improves' in text
+    assert 'second numerical benchmark' in text
+    assert 'Transfer to RANS wall models remains untested' in text
+    assert len(text) <= 1100
+    passages = source_passages(text)
+    assert ''.join(p['texte'] for p in passages) == text
+    claim_passage = next(p for p in passages if 'substantially improves' in p['texte'])
+    verified = verified_analysis(
+        json.dumps({'resultats': [{
+            'affirmation': 'Amélioration rapportée sur un benchmark LES bidimensionnel',
+            'passage_id': claim_passage['id'],
+        }]}),
+        text, passages=passages,
+    )
+    assert verified['resultats'][0]['page'] == '10'
+    assert 'substantially improves' in verified['resultats'][0]['citation']
+
+
+@pytest.mark.parametrize('limited_scope', [
+    'Many existing LES models lose accuracy as delta increases.',
+    'Other baseline closures fail for coarse-grained fields.',
+    'The proposed model has not yet been assessed in wall-bounded turbulence.',
+])
+def test_limitations_are_never_reclassified_by_deterministic_python(limited_scope):
+    """Le LLM doit qualifier le sujet, Python ne déforme pas l'assertion."""
+    from bibliowatch.excerpts import _pick_fragments
+    candidates = [(0, 1, 'ABSTRACT. An LES closure is inferred for 2D turbulence.'),
+                  (1, 9, 'CONCLUSION. ' + limited_scope)]
+    text = _pick_fragments(candidates, 600)
+    assert limited_scope in text
+    passages = source_passages(text)
+    limitation = next(p for p in passages if limited_scope in p['texte'])
+    obj = verified_analysis(
+        json.dumps({'limites': [{
+            'affirmation': limited_scope,
+            'passage_id': limitation['id'],
+        }]}),
+        text, passages=passages,
+    )
+    assert obj['limites'][0]['affirmation'] == limited_scope
+    assert obj['limites'][0]['citation'] in text

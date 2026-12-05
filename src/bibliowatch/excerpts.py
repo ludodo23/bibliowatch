@@ -64,8 +64,39 @@ def _split_sentences(text, target=360):
     return [chunk for chunk in chunks if len(chunk) >= 30]
 
 
+# Une mention générique de benchmark n'est pas équivalente à une comparaison
+# de performance effectivement rapportée. Ce sont des indices lexicaux, pas
+# une preuve : le LLM et la relecture humaine doivent garder les nuances.
+OUTCOME = re.compile(
+    r'\b(substantially improves?|outperforms?|improv(?:es|ed|ement)|'
+    r'more accurate|accurate predictions?|lower errors?|reduc(?:es|ed|tion)|'
+    r'predict(?:s|ion)?|fluxes|stresses|better agreement|'
+    r'performance gains?|quantitative|relative error)\b', re.I,
+)
+COMPARISON = re.compile(
+    r'\b(compared (?:to|with)|comparison (?:with|to)|relative to|'
+    r'baseline|reference (?:models?|solutions?)|'
+    r'conventional|existing|widely used|benchmark (?:models?|flows?))\b', re.I,
+)
+# Les analogies entre modèles ne sont pas un résultat de performance.
+ANALOGY = re.compile(r'\b(similar to|resembles?|structurally|structure)\b', re.I)
+
+
+def _result_priority(text):
+    """Indice déterministe de pertinence, jamais un score de validité scientifique."""
+    score = 5 * bool(OUTCOME.search(text)) + 3 * bool(COMPARISON.search(text))
+    score += 1 * bool(SECTIONS['resultats'].search(text))
+    if ANALOGY.search(text) and not OUTCOME.search(text):
+        score -= 2
+    return score
+
+
 def _pick_fragments(candidates, max_chars):
-    """Réserver un extrait pour chaque famille lorsqu'elle est attestée."""
+    """Réserver méthode, résultat principal et autre résultat avant remplissage.
+
+    La sélection reste bornée et respecte le texte source original nettoyé.
+    La présence d'un résultat quantitatif est un indice, pas une validation.
+    """
     if max_chars < 100:
         raise ValueError('max_text_chars doit être au moins 100')
     selected = []
@@ -83,17 +114,32 @@ def _pick_fragments(candidates, max_chars):
         budget -= len(item)
         return True
 
-    # L'abstract et la première partie donnent le contexte ; les autres
-    # régions sont choisies en priorité pour éviter un extrait = introduction.
-    for section in ('objectif', 'methode', 'resultats', 'conclusion'):
-        ranked = sorted(
-            (c for c in candidates if SECTIONS[section].search(c[2]) and c[0] not in used),
-            key=lambda c: (c[1] > 2 if section == 'objectif' else False,
-                           -len(SECTIONS[section].findall(c[2])), c[0]),
-        )
-        for candidate in ranked:
+    def choose(section, *, outcomes=False):
+        candidates_for_section = [
+            c for c in candidates
+            if c[0] not in used and SECTIONS[section].search(c[2])
+        ]
+        if outcomes:
+            candidates_for_section.sort(
+                key=lambda c: (-_result_priority(c[2]), c[0])
+            )
+        else:
+            candidates_for_section.sort(
+                key=lambda c: (c[1] > 2 if section == 'objectif' else False,
+                               -len(SECTIONS[section].findall(c[2])), c[0])
+            )
+        for candidate in candidates_for_section:
             if append(candidate):
-                break
+                return True
+        return False
+
+    # L'objectif et la méthode restent prioritaires, puis on réserve deux
+    # constats de résultats si l'article le permet : un gain et une évaluation.
+    choose('objectif')
+    choose('methode')
+    choose('resultats', outcomes=True)
+    choose('conclusion')
+    choose('resultats', outcomes=True)
 
     for candidate in candidates:
         append(candidate)
