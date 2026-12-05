@@ -4,15 +4,17 @@ from dotenv import load_dotenv
 from .configuration import load_config, ConfigurationError
 from .pipeline import run, resume_digests, sync_pdfs
 from .reanalysis import reanalyze
+from .local_inventory import list_local_pdfs
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('command', choices=['run', 'resume', 'sync-pdfs', 'dashboard', 'check-config', 'reanalyze'])
+    parser.add_argument('command', choices=['run', 'resume', 'sync-pdfs', 'dashboard', 'check-config', 'reanalyze', 'list-local'])
     parser.add_argument('--root', default='.')
     parser.add_argument('--dry-run', action='store_true')
     parser.add_argument('--paper-id', help='Identifiant du PDF local (commande reanalyze)')
     parser.add_argument('--output-dir', help='Dossier de sortie distinct pour la réanalyse')
+    parser.add_argument('--limit', type=int, default=30, help='Nombre maximal de PDF à afficher dans list-local (30 par défaut)')
     args = parser.parse_args()
     root = Path(args.root).resolve()
     try:
@@ -23,6 +25,23 @@ def main():
         return 2
     if args.command == 'check-config':
         print(f'Configuration valide : {root / "config/settings.yaml"}')
+        return 0
+    if args.command == 'list-local':
+        try:
+            entries, orphans, absent = list_local_pdfs(root, args.limit)
+        except (ValueError, FileNotFoundError) as exc:
+            print(f'Inventaire impossible : {exc}', file=sys.stderr)
+            return 1
+        print(f'PDF locaux réanalysables affichés : {len(entries)} (limite : {args.limit})')
+        for entry in entries:
+            print(f"- {entry['id']} | {entry['title']} | DOI : {entry['doi'] or 'non disponible'}")
+        if not entries:
+            print('Aucun PDF avec métadonnées SQLite disponible pour reanalyze.')
+        if absent:
+            print(f'Articles SQLite sans PDF local : {absent}')
+        if orphans:
+            print(f'PDF locaux sans métadonnées SQLite : {len(orphans)} '
+                  '(non réanalysables ; aucun téléchargement déclenché)')
         return 0
     load_dotenv(root / '.env')
     if args.command == 'reanalyze':
