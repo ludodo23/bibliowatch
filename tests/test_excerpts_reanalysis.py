@@ -239,13 +239,18 @@ def test_results_selection_preserves_second_benchmark_when_budget_allows():
     assert 'substantially improves' in verified['resultats'][0]['citation']
 
 
-@pytest.mark.parametrize('limited_scope', [
-    'Many existing LES models lose accuracy as delta increases.',
-    'Other baseline closures fail for coarse-grained fields.',
-    'The proposed model has not yet been assessed in wall-bounded turbulence.',
+@pytest.mark.parametrize('limited_scope,target,hint', [
+    ('Many existing LES models lose accuracy as delta increases.',
+     'comparateurs', 'existing LES models'),
+    ('Other baseline closures fail for coarse-grained fields.',
+     'comparateurs', 'baseline closures'),
+    ('The proposed model has not yet been assessed in wall-bounded turbulence.',
+     'modele', 'proposed model'),
 ])
-def test_limitations_are_never_reclassified_by_deterministic_python(limited_scope):
-    """Le LLM doit qualifier le sujet, Python ne déforme pas l'assertion."""
+def test_limitations_are_never_reclassified_by_deterministic_python(
+    limited_scope, target, hint
+):
+    """Le LLM désigne le sujet ; Python vérifie l'indice littéral."""
     from bibliowatch.excerpts import _pick_fragments
     candidates = [(0, 1, 'ABSTRACT. An LES closure is inferred for 2D turbulence.'),
                   (1, 9, 'CONCLUSION. ' + limited_scope)]
@@ -257,10 +262,12 @@ def test_limitations_are_never_reclassified_by_deterministic_python(limited_scop
         json.dumps({'limites': [{
             'affirmation': limited_scope,
             'passage_id': limitation['id'],
+            'cible': target, 'indice_cible': hint,
         }]}),
         text, passages=passages,
     )
     assert obj['limites'][0]['affirmation'] == limited_scope
+    assert obj['limites'][0]['cible'] == target
     assert obj['limites'][0]['citation'] in text
 
 
