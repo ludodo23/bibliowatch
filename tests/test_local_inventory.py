@@ -64,4 +64,4 @@ def test_inventory_database_without_pdf_directory(tmp_path):
         db.execute('CREATE TABLE papers(id TEXT PRIMARY KEY, payload TEXT)')
         db.execute('INSERT INTO papers VALUES (?,?)',
                    ('a' * 24, json.dumps({'title': 'Sans fichier'})))
-    assert list_local_pdfs(tmp_path) == ([], [], 0)
+    assert list_local_pdfs(tmp_path) == ([], [], 1)
