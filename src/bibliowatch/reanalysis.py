@@ -1,18 +1,19 @@
 """Réanalyser un PDF local connu, sans discovery, scoring ni écriture Zotero."""
 import json
+import hashlib
 import re
 from datetime import datetime, timezone
 from pathlib import Path
 
 from .core import connect, write_note
-from .excerpts import extract_scientific_pdf
+from .excerpts import extract_scientific_pdf, extract_bw007_pdf
 from .scientific import (
     ANALYSIS_INSTRUCTION, source_passages, verified_analysis, render_article,
 )
 from .services import LLM
 
 
-def reanalyze(root, cfg, paper_id, output_dir=None):
+def reanalyze(root, cfg, paper_id, output_dir=None, *, extraction_profile='baseline', trace_passages=False):
     """Un appel LLM maximum. La base, les notes originales et Zotero restent intacts."""
     root = Path(root)
     if not re.fullmatch(r'[0-9a-f]{24}', paper_id):
@@ -22,7 +23,10 @@ def reanalyze(root, cfg, paper_id, output_dir=None):
         raise FileNotFoundError(f'PDF local absent pour {paper_id} ; aucune recherche déclenchée')
 
     # Le PDF est lu avant de créer le client LLM ; en cas d'erreur, zéro appel.
-    text, basis = extract_scientific_pdf(path, cfg['max_text_chars'])
+    if extraction_profile not in ('baseline', 'bw007'):
+        raise ValueError('Profil extraction inconnu')
+    extractor = extract_bw007_pdf if extraction_profile == 'bw007' else extract_scientific_pdf
+    text, basis = extractor(path, cfg['max_text_chars'])
     with connect(root / 'data' / 'watch.db') as db:
         item = db.execute(
             'SELECT payload,zotero_key FROM papers WHERE id=?', (paper_id,)
@@ -32,6 +36,18 @@ def reanalyze(root, cfg, paper_id, output_dir=None):
     metadata = json.loads(item['payload'])
     title = metadata.get('title', '')
     excerpts = source_passages(text)
+    if trace_passages:
+        folder = Path(output_dir) if output_dir else Path('output/recette-reanalyse')
+        if not folder.is_absolute():
+            folder = root / folder
+        folder.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S-%f')
+        trace = dict(profile=extraction_profile, paper_id=paper_id,
+                     max_text_chars=cfg['max_text_chars'], selected_chars=len(text),
+                     sha256=hashlib.sha256(text.encode('utf-8')).hexdigest(),
+                     basis=basis, passages=excerpts)
+        (folder / f'{paper_id}-{stamp}-passages.json').write_text(
+            json.dumps(trace, ensure_ascii=False, indent=2), encoding='utf-8')
     llm = LLM(cfg['max_llm_calls_per_run'])
     if cfg.get('llm'):
         llm.configure(cfg['llm'])
