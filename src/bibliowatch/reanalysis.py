@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .core import connect, write_note
-from .excerpts import extract_scientific_pdf, extract_bw007_pdf
+from .excerpts import extract_scientific_pdf, extract_bw007_pdf, extract_bw007_v2_pdf
 from .scientific import (
     ANALYSIS_INSTRUCTION, source_passages, verified_analysis, render_article,
 )
@@ -23,9 +23,10 @@ def reanalyze(root, cfg, paper_id, output_dir=None, *, extraction_profile='basel
         raise FileNotFoundError(f'PDF local absent pour {paper_id} ; aucune recherche déclenchée')
 
     # Le PDF est lu avant de créer le client LLM ; en cas d'erreur, zéro appel.
-    if extraction_profile not in ('baseline', 'bw007'):
+    if extraction_profile not in ('baseline', 'bw007', 'bw007-v2'):
         raise ValueError('Profil extraction inconnu')
-    extractor = extract_bw007_pdf if extraction_profile == 'bw007' else extract_scientific_pdf
+    extractor = {'baseline': extract_scientific_pdf, 'bw007': extract_bw007_pdf,
+                 'bw007-v2': extract_bw007_v2_pdf}[extraction_profile]
     text, basis = extractor(path, cfg['max_text_chars'])
     with connect(root / 'data' / 'watch.db') as db:
         item = db.execute(
