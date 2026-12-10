@@ -15,7 +15,11 @@ def main():
     parser.add_argument('--paper-id', help='Identifiant du PDF local (commande reanalyze)')
     parser.add_argument('--output-dir', help='Dossier de sortie distinct pour la réanalyse')
     parser.add_argument('--limit', type=int, default=30, help='Nombre maximal de PDF à afficher dans list-local (30 par défaut)')
+    parser.add_argument('--analysis-prompt', choices=['baseline', 'bw006'],
+                        default=None, help='Variante expérimentale (reanalyze uniquement)')
     args = parser.parse_args()
+    if args.analysis_prompt is not None and args.command != 'reanalyze':
+        parser.error('--analysis-prompt est réservé à reanalyze')
     root = Path(args.root).resolve()
     try:
         # Toujours avant l'initialisation des clients LLM/Zotero, y compris pour le dashboard.
@@ -48,7 +52,12 @@ def main():
         if not args.paper_id:
             parser.error('reanalyze requiert --paper-id')
         try:
-            destination, usage = reanalyze(root, cfg, args.paper_id, args.output_dir)
+            if args.analysis_prompt is None:
+                destination, usage = reanalyze(root, cfg, args.paper_id, args.output_dir)
+            else:
+                print(f'Prompt scientifique : {args.analysis_prompt}', flush=True)
+                destination, usage = reanalyze(root, cfg, args.paper_id, args.output_dir,
+                                               analysis_prompt=args.analysis_prompt)
         except (ValueError, FileNotFoundError) as exc:
             print(f'Réanalyse impossible : {exc}', file=sys.stderr)
             return 1
