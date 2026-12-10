@@ -7,13 +7,15 @@ from pathlib import Path
 from .core import connect, write_note
 from .excerpts import extract_scientific_pdf
 from .scientific import (
-    ANALYSIS_INSTRUCTION, source_passages, verified_analysis, render_article,
+    ANALYSIS_PROMPTS, source_passages, verified_analysis, render_article,
 )
 from .services import LLM
 
 
-def reanalyze(root, cfg, paper_id, output_dir=None):
+def reanalyze(root, cfg, paper_id, output_dir=None, *, analysis_prompt='baseline'):
     """Un appel LLM maximum. La base, les notes originales et Zotero restent intacts."""
+    if analysis_prompt not in ANALYSIS_PROMPTS:
+        raise ValueError('Variante de prompt inconnue')
     root = Path(root)
     if not re.fullmatch(r'[0-9a-f]{24}', paper_id):
         raise ValueError('paper-id invalide : identifiant hexadécimal de 24 caractères attendu')
@@ -36,7 +38,7 @@ def reanalyze(root, cfg, paper_id, output_dir=None):
     if cfg.get('llm'):
         llm.configure(cfg['llm'])
     raw = llm.ask(
-        ANALYSIS_INSTRUCTION,
+        ANALYSIS_PROMPTS[analysis_prompt],
         {
             'title': title,
             'basis': basis,
