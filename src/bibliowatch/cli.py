@@ -15,7 +15,11 @@ def main():
     parser.add_argument('--paper-id', help='Identifiant du PDF local (commande reanalyze)')
     parser.add_argument('--output-dir', help='Dossier de sortie distinct pour la réanalyse')
     parser.add_argument('--limit', type=int, default=30, help='Nombre maximal de PDF à afficher dans list-local (30 par défaut)')
+    parser.add_argument('--extraction-profile', choices=['baseline', 'bw007'], default=None)
+    parser.add_argument('--trace-passages', action='store_true')
     args = parser.parse_args()
+    if args.command != 'reanalyze' and (args.extraction_profile or args.trace_passages):
+        parser.error('Options extraction réservées à reanalyze')
     root = Path(args.root).resolve()
     try:
         # Toujours avant l'initialisation des clients LLM/Zotero, y compris pour le dashboard.
@@ -48,7 +52,13 @@ def main():
         if not args.paper_id:
             parser.error('reanalyze requiert --paper-id')
         try:
-            destination, usage = reanalyze(root, cfg, args.paper_id, args.output_dir)
+            options = {}
+            if args.extraction_profile:
+                options['extraction_profile'] = args.extraction_profile
+                print(f'Profil extraction : {args.extraction_profile}', flush=True)
+            if args.trace_passages:
+                options['trace_passages'] = True
+            destination, usage = reanalyze(root, cfg, args.paper_id, args.output_dir, **options)
         except (ValueError, FileNotFoundError) as exc:
             print(f'Réanalyse impossible : {exc}', file=sys.stderr)
             return 1
