@@ -176,3 +176,90 @@ def extract_scientific_pdf(path, max_chars):
     if len(text.strip()) < 50:
         raise ValueError('PDF local : aucun extrait exploitable sous le budget configuré')
     return text, 'extraits PDF sélectionnés (partiels)'
+
+
+# BW007: section headings, not incidental keywords in prose.
+_HEADING = re.compile(r'^\s*(?:(?:\d+(?:\.\d+)*|[IVX]+|[A-Z])\.?\s+)?(abstract|introduction|methods?|methodology|model formulation|numerical (?:methods?|setup)|training|results?|validation|discussion|conclusions?|limitations|references|bibliography)\b', re.I)
+
+def _bw007_role(line):
+    if len(line.split()) > 14:
+        return None
+    match = _HEADING.match(line)
+    if not match:
+        return None
+    word = match.group(1).lower()
+    if word in ('references', 'bibliography'):
+        return 'stop'
+    if word in ('abstract', 'introduction'):
+        return 'objectif'
+    if word in ('discussion', 'conclusion', 'conclusions', 'limitations'):
+        return 'conclusion'
+    if word in ('result', 'results', 'validation'):
+        return 'resultats'
+    return 'methode'
+
+
+def _pick_bw007(candidates, max_chars):
+    """Candidates: (index, page, source text, section role)."""
+    if max_chars < 100:
+        raise ValueError('max_text_chars doit être au moins 100')
+    selected = {}
+    remaining = max_chars
+    def take(items, quota):
+        nonlocal remaining
+        for index, page, chunk, role in items:
+            item = f'[Page {page}] {chunk}\n'
+            size = len(item)
+            if index not in selected and size <= min(quota, remaining):
+                selected[index] = item
+                remaining -= size
+                quota -= size
+    ranked = []
+    for role, share in [('objectif', .1), ('methode', .3),
+                        ('resultats', .4), ('conclusion', .2)]:
+        items = [c for c in candidates if c[3] == role]
+        if role == 'resultats':
+            items.sort(key=lambda c: (-_result_priority(c[2]), c[0]))
+        elif role == 'methode':
+            items.sort(key=lambda c: (-len(SECTIONS[role].findall(c[2])), c[0]))
+        elif role == 'conclusion':
+            items.sort(key=lambda c: (-len(SECTIONS[role].findall(c[2])), c[0]))
+        ranked.extend(items)
+        take(items, int(max_chars * share))
+    take([c for c in ranked if c[3] != 'objectif'], remaining)
+    take(ranked, remaining)
+    return ''.join(selected[i] for i in sorted(selected))
+
+
+def extract_bw007_pdf(path, max_chars):
+    import pymupdf
+    candidates = []
+    role = 'objectif'
+    with pymupdf.open(path) as doc:
+        for page_number, page in enumerate(doc, 1):
+            for block in page.get_text('blocks', sort=True):
+                if len(block) < 5 or not isinstance(block[4], str):
+                    continue
+                lines = block[4].splitlines()
+                pending = []
+                def flush():
+                    for chunk in _split_sentences(_clean_block('\n'.join(pending))):
+                        candidates.append((len(candidates), page_number, chunk, role))
+                    pending.clear()
+                for line in lines:
+                    heading = _bw007_role(line.strip())
+                    if heading:
+                        flush()
+                        role = heading
+                    if role == 'stop':
+                        break
+                    pending.append(line)
+                flush()
+                if role == 'stop':
+                    break
+            if role == 'stop':
+                break
+    text = _pick_bw007(candidates, max_chars)
+    if len(text.strip()) < 50:
+        raise ValueError('PDF local : aucun extrait exploitable sous le budget configuré')
+    return text, 'extraits PDF sélectionnés (partiels)'
