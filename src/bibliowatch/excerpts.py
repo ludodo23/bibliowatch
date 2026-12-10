@@ -263,3 +263,112 @@ def extract_bw007_pdf(path, max_chars):
     if len(text.strip()) < 50:
         raise ValueError('PDF local : aucun extrait exploitable sous le budget configuré')
     return text, 'extraits PDF sélectionnés (partiels)'
+
+
+# BW007-v2: reconstruct continuous prose before selecting evidence.
+_V2_META = re.compile(r'@|^arxiv:|^contact author|^corresponding author|^fig(?:ure)?\.?\s+\d|^table\s+[IVX\d]+\b', re.I)
+_V2_SETUP = re.compile(r'\b(mesh|grid|solver|boundary conditions?|reynolds|openfoam|wall|cells|resolution|numerical setup)\b', re.I)
+
+def _v2_join(lines):
+    text = ' '.join(line.strip() for line in lines if line.strip())
+    # Remove discretionary hyphens only at actual line boundaries.
+    text = '\n'.join(line.strip() for line in lines if line.strip())
+    text = re.sub(r'(?<=[a-z])-\n(?=[a-z])', '', text)
+    return re.sub(r'\s+', ' ', text).strip()
+
+
+def _v2_heading(line):
+    line = line.strip()
+    if re.fullmatch(r'(?:\d+(?:\.\d+)*\.?\s+|[IVX]+\.\s+)?(?:references|bibliography)', line, re.I):
+        return 'stop'
+    if re.fullmatch(r'abstract', line, re.I):
+        return 'abstract'
+    if re.fullmatch(r'(?:\d+(?:\.\d+)*\.?\s+|[IVX]+\.\s+)?introduction', line, re.I):
+        return 'objectif'
+    if re.match(r'^(?:\d+(?:\.\d+)*\.?|[IVX]+\.|[A-Z]\.)\s+', line) and len(line.split()) <= 14:
+        if re.search(r'\b(conclusions?|discussion|limitations)\b', line, re.I):
+            return 'conclusion'
+        if re.search(r'\b(results?|validation|generalization|performance)\b', line, re.I):
+            return 'resultats'
+        if re.search(r'\b(methods?|methodology|framework|formulation|setup|training|model|numerical)\b', line, re.I):
+            return 'methode'
+    if re.fullmatch(r'(?:methods?|methodology|results?|discussion|conclusions?)', line, re.I):
+        return _bw007_role(line)
+    return None
+
+
+def _v2_candidates(pages):
+    candidates = []
+    role = 'front'
+    for page, lines in pages:
+        pending = []
+        def flush():
+            prose = _v2_join(pending)
+            pending.clear()
+            for sentence in re.split(r'(?<=[.!?])\s+(?=[A-ZÀ-Ü])', prose):
+                # Skip incomplete page-edge fragments and oversized evidence.
+                if 35 <= len(sentence) <= 425 and re.search(r'[.!?]$', sentence):
+                    if sentence[0].isupper() and not _V2_META.search(sentence):
+                        candidates.append((len(candidates), page, sentence, role))
+        for line in lines:
+            line = line.strip()
+            heading = _v2_heading(line)
+            if heading:
+                flush()
+                role = heading
+                if role == 'stop':
+                    return candidates
+                continue
+            if not line or BOILERPLATE.search(line) or _V2_META.search(line) or line.isdigit():
+                flush()
+                continue
+            # Some preprints have an unlabelled abstract on page two.
+            if role == 'front':
+                if page <= 2 and re.match(r'^(This (?:paper|study|work)|We |Data-driven |In this )', line):
+                    role = 'abstract'
+                else:
+                    continue
+            pending.append(line)
+        flush()
+    return candidates
+
+
+def _pick_bw007_v2(candidates, max_chars):
+    if max_chars < 100:
+        raise ValueError('max_text_chars doit être au moins 100')
+    selected = {}
+    remaining = max_chars
+    def take(items, quota):
+        nonlocal remaining
+        for index, page, chunk, role in items:
+            item = f'[Page {page}] {chunk}\n'
+            if index not in selected and len(item) <= min(quota, remaining):
+                selected[index] = item
+                quota -= len(item)
+                remaining -= len(item)
+    ranked = []
+    for role, share in [('abstract', .35), ('methode', .25),
+                        ('resultats', .25), ('conclusion', .15)]:
+        items = [c for c in candidates if c[3] == role]
+        if role == 'methode':
+            items.sort(key=lambda c: (-len(_V2_SETUP.findall(c[2])), -len(SECTIONS[role].findall(c[2])), c[0]))
+        elif role == 'resultats':
+            items.sort(key=lambda c: (-_result_priority(c[2]), -bool(re.search(r'\d', c[2])), c[0]))
+        elif role == 'conclusion':
+            items.sort(key=lambda c: (-len(SECTIONS[role].findall(c[2])), c[0]))
+        ranked.extend(items)
+        take(items, int(max_chars * share))
+    take(ranked, remaining)
+    take([c for c in candidates if c[3] == 'objectif'], remaining)
+    return ''.join(selected[i] for i in sorted(selected))
+
+
+def extract_bw007_v2_pdf(path, max_chars):
+    import pymupdf
+    with pymupdf.open(path) as doc:
+        pages = [(i, page.get_text('text', sort=True).splitlines())
+                 for i, page in enumerate(doc, 1)]
+    text = _pick_bw007_v2(_v2_candidates(pages), max_chars)
+    if len(text.strip()) < 50:
+        raise ValueError('PDF local : aucun extrait exploitable sous le budget configuré')
+    return text, 'extraits PDF sélectionnés (partiels)'
