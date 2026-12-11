@@ -4,22 +4,23 @@ from dotenv import load_dotenv
 from .configuration import load_config, ConfigurationError
 from .pipeline import run, resume_digests, sync_pdfs
 from .reanalysis import reanalyze
+from .documentary import extract_local
 from .local_inventory import list_local_pdfs
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('command', choices=['run', 'resume', 'sync-pdfs', 'dashboard', 'check-config', 'reanalyze', 'list-local'])
+    parser.add_argument('command', choices=['run', 'resume', 'sync-pdfs', 'dashboard', 'check-config', 'reanalyze', 'list-local', 'extract'])
     parser.add_argument('--root', default='.')
     parser.add_argument('--dry-run', action='store_true')
     parser.add_argument('--paper-id', help='Identifiant du PDF local (commande reanalyze)')
     parser.add_argument('--output-dir', help='Dossier de sortie distinct pour la réanalyse')
     parser.add_argument('--limit', type=int, default=30, help='Nombre maximal de PDF à afficher dans list-local (30 par défaut)')
-    parser.add_argument('--extraction-profile', choices=['baseline', 'bw007', 'bw007-v2'], default=None)
+    parser.add_argument('--extraction-profile', choices=['baseline', 'bw007', 'bw007-v2', 'bw007-v3'], default=None)
     parser.add_argument('--trace-passages', action='store_true')
     args = parser.parse_args()
-    if args.command != 'reanalyze' and (args.extraction_profile or args.trace_passages):
-        parser.error('Options extraction réservées à reanalyze')
+    if args.command not in ('reanalyze', 'extract') and (args.extraction_profile or args.trace_passages):
+        parser.error('Options extraction réservées à reanalyze ou extract')
     root = Path(args.root).resolve()
     try:
         # Toujours avant l'initialisation des clients LLM/Zotero, y compris pour le dashboard.
@@ -46,6 +47,18 @@ def main():
         if orphans:
             print(f'PDF locaux sans métadonnées SQLite : {len(orphans)} '
                   '(non réanalysables ; aucun téléchargement déclenché)')
+        return 0
+    if args.command == 'extract':
+        if not args.paper_id:
+            parser.error('extract requiert --paper-id')
+        try:
+            destination = extract_local(root, cfg, args.paper_id, args.output_dir,
+                                        extraction_profile=args.extraction_profile or 'baseline')
+        except (ValueError, FileNotFoundError) as exc:
+            print(f'Extraction impossible : {exc}', file=sys.stderr)
+            return 1
+        print(f'Extraction enregistrée : {destination}')
+        print('Aucun appel LLM')
         return 0
     load_dotenv(root / '.env')
     if args.command == 'reanalyze':
