@@ -9,6 +9,7 @@ from .excerpts import (BOILERPLATE, _v2_heading, _v2_join, _pick_bw007_v2,
 from .scientific import source_passages
 from .selection import select_v5
 from .selection_v6 import select_v6
+from .selection_v7 import select_v7
 
 _END = re.compile(r'^(?:\d+\.?\s+|[IVX]+\.\s+)?(?:references|bibliography|acknowledg(?:e)?ments?|data availability(?: statement)?|appendix\b.*)$', re.I)
 _REF = re.compile(r'^\[\d+\]\s')
@@ -96,11 +97,14 @@ def extract_local(root, cfg, paper_id, output_dir=None, *, extraction_profile='b
         raise FileNotFoundError(f'PDF local absent : {paper_id}')
     if extraction_profile not in EXTRACTORS:
         raise ValueError('Profil extraction inconnu')
-    if full_index and extraction_profile not in ('bw007-v4', 'bw007-v5', 'bw007-v6'):
-        raise ValueError('full-index requiert bw007-v4, bw007-v5 ou bw007-v6')
-    index = build_index_v4(path) if extraction_profile in ('bw007-v4', 'bw007-v5', 'bw007-v6') else None
+    if full_index and extraction_profile not in ('bw007-v4', 'bw007-v5', 'bw007-v6', 'bw007-v7'):
+        raise ValueError('full-index requiert bw007-v4, bw007-v5, bw007-v6 ou bw007-v7')
+    index = build_index_v4(path) if extraction_profile in ('bw007-v4', 'bw007-v5', 'bw007-v6', 'bw007-v7') else None
     selection_trace = None
-    if extraction_profile == 'bw007-v6':
+    if extraction_profile == 'bw007-v7':
+        text, selection_trace = select_v7(index, cfg['max_text_chars'])
+        basis = 'extraits PDF sélectionnés (partiels)'
+    elif extraction_profile == 'bw007-v6':
         text, selection_trace = select_v6(index, cfg['max_text_chars'])
         basis = 'extraits PDF sélectionnés (partiels)'
     elif extraction_profile == 'bw007-v5':
@@ -227,3 +231,10 @@ def extract_bw007_v6_pdf(path, max_chars):
     return text, 'extraits PDF sélectionnés (partiels)'
 
 EXTRACTORS['bw007-v6'] = extract_bw007_v6_pdf
+
+
+def extract_bw007_v7_pdf(path, max_chars):
+    text, _ = select_v7(build_index_v4(path), max_chars)
+    return text, 'extraits PDF sélectionnés (partiels)'
+
+EXTRACTORS['bw007-v7'] = extract_bw007_v7_pdf
