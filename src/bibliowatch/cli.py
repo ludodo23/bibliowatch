@@ -16,9 +16,12 @@ def main():
     parser.add_argument('--paper-id', help='Identifiant du PDF local (commande reanalyze)')
     parser.add_argument('--output-dir', help='Dossier de sortie distinct pour la réanalyse')
     parser.add_argument('--limit', type=int, default=30, help='Nombre maximal de PDF à afficher dans list-local (30 par défaut)')
-    parser.add_argument('--extraction-profile', choices=['baseline', 'bw007', 'bw007-v2', 'bw007-v3'], default=None)
+    parser.add_argument('--extraction-profile', choices=['baseline', 'bw007', 'bw007-v2', 'bw007-v3', 'bw007-v4'], default=None)
     parser.add_argument('--trace-passages', action='store_true')
+    parser.add_argument('--full-index', action='store_true', help='Exporter aussi l’index documentaire V4')
     args = parser.parse_args()
+    if args.full_index and (args.command != 'extract' or args.extraction_profile != 'bw007-v4'):
+        parser.error('--full-index requiert extract --extraction-profile bw007-v4')
     if args.command not in ('reanalyze', 'extract') and (args.extraction_profile or args.trace_passages):
         parser.error('Options extraction réservées à reanalyze ou extract')
     root = Path(args.root).resolve()
@@ -53,7 +56,8 @@ def main():
             parser.error('extract requiert --paper-id')
         try:
             destination = extract_local(root, cfg, args.paper_id, args.output_dir,
-                                        extraction_profile=args.extraction_profile or 'baseline')
+                                        extraction_profile=args.extraction_profile or 'baseline',
+                                        full_index=args.full_index)
         except (ValueError, FileNotFoundError) as exc:
             print(f'Extraction impossible : {exc}', file=sys.stderr)
             return 1
