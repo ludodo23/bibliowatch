@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from .excerpts import (BOILERPLATE, _v2_heading, _v2_join, _pick_bw007_v2,
                        extract_scientific_pdf, extract_bw007_pdf, extract_bw007_v2_pdf)
 from .scientific import source_passages
+from .selection import select_v5
 
 _END = re.compile(r'^(?:\d+\.?\s+|[IVX]+\.\s+)?(?:references|bibliography|acknowledg(?:e)?ments?|data availability(?: statement)?|appendix\b.*)$', re.I)
 _REF = re.compile(r'^\[\d+\]\s')
@@ -94,10 +95,15 @@ def extract_local(root, cfg, paper_id, output_dir=None, *, extraction_profile='b
         raise FileNotFoundError(f'PDF local absent : {paper_id}')
     if extraction_profile not in EXTRACTORS:
         raise ValueError('Profil extraction inconnu')
-    if full_index and extraction_profile != 'bw007-v4':
-        raise ValueError('full-index requiert bw007-v4')
-    index = build_index_v4(path) if extraction_profile == 'bw007-v4' else None
-    text, basis = select_index_v4(index, cfg['max_text_chars']) if index is not None else EXTRACTORS[extraction_profile](path, cfg['max_text_chars'])
+    if full_index and extraction_profile not in ('bw007-v4', 'bw007-v5'):
+        raise ValueError('full-index requiert bw007-v4 ou bw007-v5')
+    index = build_index_v4(path) if extraction_profile in ('bw007-v4', 'bw007-v5') else None
+    selection_trace = None
+    if extraction_profile == 'bw007-v5':
+        text, selection_trace = select_v5(index, cfg['max_text_chars'])
+        basis = 'extraits PDF sélectionnés (partiels)'
+    else:
+        text, basis = select_index_v4(index, cfg['max_text_chars']) if index is not None else EXTRACTORS[extraction_profile](path, cfg['max_text_chars'])
     folder = root / (output_dir or 'output/extraction')
     folder.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S-%f')
@@ -112,6 +118,8 @@ def extract_local(root, cfg, paper_id, output_dir=None, *, extraction_profile='b
         trace['index_sha256'] = hashlib.sha256(json.dumps(index, ensure_ascii=False, sort_keys=True).encode('utf-8')).hexdigest()
         if full_index:
             trace['full_index'] = index
+    if selection_trace is not None:
+        trace['selection_trace'] = selection_trace
     destination.write_text(json.dumps(trace, ensure_ascii=False, indent=2), encoding='utf-8')
     return destination
 
@@ -201,3 +209,10 @@ def extract_bw007_v4_pdf(path, max_chars):
 
 
 EXTRACTORS['bw007-v4'] = extract_bw007_v4_pdf
+
+
+def extract_bw007_v5_pdf(path, max_chars):
+    text, _ = select_v5(build_index_v4(path), max_chars)
+    return text, 'extraits PDF sélectionnés (partiels)'
+
+EXTRACTORS['bw007-v5'] = extract_bw007_v5_pdf
