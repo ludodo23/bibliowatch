@@ -85,7 +85,7 @@ def extract_bw007_v3_pdf(path, max_chars):
 EXTRACTORS = {'baseline': extract_scientific_pdf, 'bw007': extract_bw007_pdf,
               'bw007-v2': extract_bw007_v2_pdf, 'bw007-v3': extract_bw007_v3_pdf}
 
-def extract_local(root, cfg, paper_id, output_dir=None, *, extraction_profile='baseline'):
+def extract_local(root, cfg, paper_id, output_dir=None, *, extraction_profile='baseline', full_index=False):
     if not re.fullmatch(r'[0-9a-f]{24}', paper_id):
         raise ValueError('paper-id invalide')
     root = Path(root)
@@ -94,7 +94,10 @@ def extract_local(root, cfg, paper_id, output_dir=None, *, extraction_profile='b
         raise FileNotFoundError(f'PDF local absent : {paper_id}')
     if extraction_profile not in EXTRACTORS:
         raise ValueError('Profil extraction inconnu')
-    text, basis = EXTRACTORS[extraction_profile](path, cfg['max_text_chars'])
+    if full_index and extraction_profile != 'bw007-v4':
+        raise ValueError('full-index requiert bw007-v4')
+    index = build_index_v4(path) if extraction_profile == 'bw007-v4' else None
+    text, basis = select_index_v4(index, cfg['max_text_chars']) if index is not None else EXTRACTORS[extraction_profile](path, cfg['max_text_chars'])
     folder = root / (output_dir or 'output/extraction')
     folder.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S-%f')
@@ -104,5 +107,97 @@ def extract_local(root, cfg, paper_id, output_dir=None, *, extraction_profile='b
                  sha256=hashlib.sha256(text.encode('utf-8')).hexdigest(),
                  pdf_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
                  basis=basis, passages=source_passages(text))
+    if index is not None:
+        trace['index_count'] = len(index)
+        trace['index_sha256'] = hashlib.sha256(json.dumps(index, ensure_ascii=False, sort_keys=True).encode('utf-8')).hexdigest()
+        if full_index:
+            trace['full_index'] = index
     destination.write_text(json.dumps(trace, ensure_ascii=False, indent=2), encoding='utf-8')
     return destination
+
+
+def build_index_v4(path):
+    """Unbudgeted page-level index; retain raw geometry and reconstructed prose."""
+    import pymupdf
+    entries = []
+    role = 'front'
+    with pymupdf.open(path) as doc:
+        for number, page in enumerate(doc, 1):
+            pending = []
+            boxes = []
+            def flush():
+                if not pending:
+                    return
+                entries.append(dict(id=f'I{len(entries)+1}', page=number, role=role,
+                                    text=_v2_join(pending), lines=list(pending),
+                                    boxes=list(boxes)))
+                pending.clear()
+                boxes.clear()
+            for block in page.get_text('dict', sort=True)['blocks']:
+                for line in block.get('lines', []):
+                    dx, dy = line.get('dir', (1, 0))
+                    if dx < .95 or abs(dy) > .1:
+                        continue
+                    box = list(line['bbox'])
+                    if box[3] < page.rect.height * .025 or box[1] > page.rect.height * .975:
+                        continue
+                    value = ''.join(s['text'] for s in line['spans']).strip()
+                    if not value or BOILERPLATE.search(value):
+                        continue
+                    heading = _v2_heading(value)
+                    if _ABSTRACT.match(value):
+                        heading = 'abstract'
+                    if _END.fullmatch(value):
+                        heading = 'stop'
+                    if heading:
+                        flush()
+                        role = heading
+                        if heading == 'abstract':
+                            value = _ABSTRACT.sub('', value)
+                            if not value:
+                                continue
+                        else:
+                            continue
+                    # Keep front matter and bibliography in audit index, not selection.
+                    if pending and (box[1] - boxes[-1][3] > 12 or box[1] < boxes[-1][1] - 3):
+                        flush()
+                    pending.append(value)
+                    boxes.append(box)
+            flush()
+    return entries
+
+
+def select_index_v4(index, max_chars):
+    candidates = []
+    seen = set()
+    for entry in index:
+        role = entry['role']
+        prose = entry['text']
+        if role == 'stop':
+            continue
+        if role == 'front':
+            if entry['page'] > 2 or not re.search(r'\b(?:we|this study|this paper|data-driven|turbulence)\b', prose, re.I):
+                continue
+            role = 'abstract'
+        if re.search(r'@|^arxiv:|^fig(?:ure)?\.?\s+\d|^table\s+[IVX\d]+\b', prose, re.I):
+            continue
+        for sentence in re.split(r'(?<!Fig\.)(?<!Sec\.)(?<!Eq\.)(?<!et al\.)(?<=[.!?])\s+(?=[A-ZÀ-Ü])', prose):
+            if not 35 <= len(sentence) <= 425 or not sentence[0].isupper() or not sentence.endswith(('.', '!', '?')):
+                continue
+            if re.match(r'^(?:The profiles are scaled|The remainder of the paper|Selected functions are shown|This approach, however, presents)', sentence):
+                continue
+            if sentence in seen:
+                continue
+            seen.add(sentence)
+            candidates.append((len(candidates), entry['page'], sentence, role))
+    text = _pick_bw007_v2(candidates, max_chars)
+    if len(text.strip()) < 50:
+        raise ValueError('PDF local : aucun extrait exploitable')
+    return text, 'extraits PDF sélectionnés (partiels)'
+
+
+def extract_bw007_v4_pdf(path, max_chars):
+    return select_index_v4(build_index_v4(path), max_chars)
+
+
+EXTRACTORS['bw007-v4'] = extract_bw007_v4_pdf
