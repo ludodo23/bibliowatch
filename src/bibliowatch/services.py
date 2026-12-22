@@ -198,11 +198,8 @@ class LLM:
              'abstract': p.abstract},
             task='score',
         )
-        obj = json.loads(raw.strip().removeprefix('```json').removesuffix('```').strip())
-        score = obj['score']
-        if type(score) is not int or not 0 <= score <= 100:
-            raise ValueError('Score invalide')
-        return score, str(obj['reason'])
+        from .contracts import screening
+        return screening(raw)
 
 
 class ZoteroWriteError(RuntimeError):

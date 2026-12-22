@@ -77,3 +77,12 @@ conserver le même modèle et les mêmes passages, puis contrôler la couverture
 du solveur, du maillage et de y+, la distinction des comparateurs et la
 justification de chaque limite. Une rubrique peut rester vide si les
 extraits ne permettent aucune conclusion.
+
+## Contrats de sortie JSON
+
+`python -m bibliowatch.contracts` exporte les trois schémas JSON issus des
+modèles Pydantic stricts. Aucun score textuel, booléen, hors plage ou inconnu
+(`null`) ne déclenche un import. Les rubriques factuelles absentes ou nulles
+sont normalisées en listes vides, sans inférer de fait. Les limites invalides
+et hypothèses mal formées sont comptées et signalées. Les identifiants de
+passages et d’articles restent vérifiés après le contrôle de structure.
