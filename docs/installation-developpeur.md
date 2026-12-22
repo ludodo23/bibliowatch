@@ -66,3 +66,22 @@ python -m mkdocs serve
 ```
 
 L'installation standard avec pip reste décrite dans la [partie Utilisateur](installation.md). Une installation conteneurisée Docker est [prévue, mais non implémentée](https://github.com/ludodo23/bibliowatch/issues/37).
+
+## Extraction documentaire BW-007
+
+La commande `extract` lit un PDF existant dans `data/pdf` sans recherche,
+appel LLM ou écriture dans Zotero. Remplacer IDENTIFIANT par les 24 caractères
+hexadécimaux du nom de fichier, sans extension.
+
+```bash
+bibliowatch extract --paper-id IDENTIFIANT --extraction-profile baseline
+bibliowatch extract --paper-id IDENTIFIANT --extraction-profile bw007-v7 --full-index
+```
+
+Le profil par défaut est `baseline`. Les variantes `bw007`, puis `bw007-v2`
+à `bw007-v7`, permettent de comparer différentes sélections de passages
+sous le plafond `max_text_chars`. V4 à V7 proposent l’index complet avec
+`--full-index`. V5 à V7 tracent la sélection et V7 regroupe les phrases
+voisines. Les fichiers JSON horodatés de `output/extraction` conservent
+les empreintes du PDF et du texte, les pages et les extraits. Les garder
+localement car l’index peut contenir tout le texte de l’article.
