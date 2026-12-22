@@ -1,4 +1,5 @@
 import argparse,sys
+from importlib.util import find_spec
 from pathlib import Path
 from dotenv import load_dotenv
 from .configuration import load_config, ConfigurationError
@@ -9,14 +10,27 @@ from .local_inventory import list_local_pdfs
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('command', choices=['run', 'resume', 'sync-pdfs', 'dashboard', 'check-config', 'reanalyze', 'list-local'])
+    commands = ['run', 'resume', 'sync-pdfs', 'dashboard', 'check-config', 'reanalyze', 'list-local']
+    if find_spec('bibliowatch.documentary'):
+        commands.append('extract')
+    if find_spec('bibliowatch.comparison'):
+        commands.append('compare-extractions')
+    parser.add_argument('command', choices=commands)
     parser.add_argument('--root', default='.')
     parser.add_argument('--dry-run', action='store_true')
+    parser.add_argument('--extraction-profile', help='Profil de sélection des passages PDF')
     parser.add_argument('--paper-id', help='Identifiant du PDF local (commande reanalyze)')
     parser.add_argument('--output-dir', help='Dossier de sortie distinct pour la réanalyse')
     parser.add_argument('--limit', type=int, default=30, help='Nombre maximal de PDF à afficher dans list-local (30 par défaut)')
+    parser.add_argument('--full-index', action='store_true', help='Exporter aussi l’index documentaire V4')
     args = parser.parse_args()
+    if args.full_index and args.command != 'extract':
+        parser.error('--full-index est réservé à extract')
+    if args.extraction_profile and args.command == 'reanalyze' and not hasattr(args, 'trace_passages'):
+        parser.error('Cette version limite les profils à extract')
     root = Path(args.root).resolve()
+    if args.extraction_profile is not None and args.command not in ('extract', 'reanalyze'):
+        parser.error('--extraction-profile est réservé à extract ou reanalyze')
     try:
         # Toujours avant l'initialisation des clients LLM/Zotero, y compris pour le dashboard.
         cfg = load_config(root / 'config/settings.yaml')
@@ -42,6 +56,20 @@ def main():
         if orphans:
             print(f'PDF locaux sans métadonnées SQLite : {len(orphans)} '
                   '(non réanalysables ; aucun téléchargement déclenché)')
+        return 0
+    if args.command == 'extract':
+        from .documentary import extract_local
+        if not args.paper_id:
+            parser.error('extract requiert --paper-id')
+        try:
+            destination = extract_local(root, cfg, args.paper_id, args.output_dir,
+                                        extraction_profile=args.extraction_profile or 'baseline',
+                                        full_index=args.full_index)
+        except (ValueError, FileNotFoundError) as exc:
+            print(f'Extraction impossible : {exc}', file=sys.stderr)
+            return 1
+        print(f'Extraction enregistrée : {destination}')
+        print('Aucun appel LLM')
         return 0
     load_dotenv(root / '.env')
     if args.command == 'reanalyze':
