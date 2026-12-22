@@ -20,12 +20,12 @@ def main():
     parser.add_argument('--output-dir', help='Dossier de sortie distinct pour la réanalyse')
     parser.add_argument('--limit', type=int, default=30, help='Nombre maximal de PDF à afficher dans list-local (30 par défaut)')
     args = parser.parse_args()
-    if args.command != 'reanalyze' and (args.analysis_prompt or args.trace_passages):
-        parser.error('--analysis-prompt et --trace-passages sont réservés à reanalyze')
     root = Path(args.root).resolve()
     if args.extraction_profile is not None and args.command not in ('extract', 'reanalyze'):
         parser.error('--extraction-profile est réservé à extract ou reanalyze')
     try:
+        if args.command != 'reanalyze' and (args.analysis_prompt or args.trace_passages):
+            parser.error('--analysis-prompt et --trace-passages sont réservés à reanalyze')
         # Toujours avant l'initialisation des clients LLM/Zotero, y compris pour le dashboard.
         cfg = load_config(root / 'config/settings.yaml')
     except ConfigurationError as exc:
