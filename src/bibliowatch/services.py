@@ -204,19 +204,28 @@ class LLM:
 class ZoteroWriteError(RuntimeError):
     pass
 
+def _first_write(response, status):
+    entries = response.get(status) if isinstance(response, dict) else None
+    return entries.get('0') if isinstance(entries, dict) else None
+
+
 def zotero_created_key(response):
-    for status in ('successful', 'unchanged'):
-        entry = response.get(status, {}).get('0')
-        if isinstance(entry, dict) and entry.get('key'):
-            return entry['key']
-        if isinstance(entry, str) and entry:
-            return entry
-    failure = response.get('failed', {}).get('0', {})
-    if isinstance(failure, dict):
-        code = failure.get('code', 'unknown')
-        message = str(failure.get('message', 'No item key returned'))
-        raise ZoteroWriteError(f'Zotero write failed ({code}): {message[:500]}')
-    raise ZoteroWriteError('Zotero write returned no item key')
+    failure = _first_write(response, 'failed')
+    if failure is not None:
+        # Les messages du serveur peuvent reprendre des données de la requête.
+        failure = failure if isinstance(failure, dict) else {}
+        code = str(failure.get('code'))
+        if not re.fullmatch(r'[45][0-9]{2}', code):
+            code = 'unknown'
+        reason = 'Invalid field' if str(failure.get('message')).startswith('Invalid field') else 'écriture refusée'
+        raise ZoteroWriteError(f'Zotero write failed ({code}): {reason}')
+    for status in ('successful', 'unchanged', 'success'):
+        entry = _first_write(response, status)
+        key = entry.get('key') if isinstance(entry, dict) else entry
+        if isinstance(key, str) and re.fullmatch(r'[A-Za-z0-9]+', key):
+            return key
+    raise ZoteroWriteError('Zotero : No item key returned')
+
 
 def bibliographic_pdf_name(data):
     return render_filename(DEFAULT_TEMPLATE, data)
@@ -252,13 +261,78 @@ class Zotero:
         for c in self.z.everything(self.z.collections()):
             if c['data']['name']==name and not c['data'].get('parentCollection'): return c['key']
         r=self.z.create_collections([{'name':name}]); return zotero_created_key(r)
-    def import_paper(self,p,collection):
+
+    def _find_paper(self, paper):
+        doi = normalize_doi(paper.doi)
+        title = paper.title.casefold().strip()
+        fallback = None
         for item in self.items:
-            d=item['data']
-            if (p.doi and normalize_doi(d.get('DOI'))==normalize_doi(p.doi)) or (d.get('title','').casefold().strip()==p.title.casefold().strip() and (not p.doi or not d.get('DOI'))):
-                if collection not in d.get('collections',[]): self.z.addto_collection(collection,item)
-                return item['key']
-        d=self.z.item_template('journalArticle'); d.update(title=p.title,DOI=p.doi,abstractNote=p.abstract,date=p.date,publicationTitle=p.journal,url=p.url,collections=[collection],tags=[{'tag':'bibliowatch'}],creators=[{'creatorType':'author','name':a} for a in p.authors or [] if a]); r=self.z.create_items([d]); key=zotero_created_key(r); self.items.append(self.z.item(key)); return key
+            if not isinstance(item, dict) or not isinstance(item.get('data'), dict):
+                raise ZoteroWriteError('Zotero : notice sans métadonnées')
+            data = item['data']
+            if data.get('itemType') in ('attachment', 'note', 'annotation'):
+                continue
+            existing_doi = normalize_doi(data.get('DOI'))
+            if doi and existing_doi == doi:
+                return item
+            if (fallback is None and title and not (doi and existing_doi)
+                    and (data.get('title') or '').casefold().strip() == title):
+                fallback = item
+        return fallback
+
+    def _ensure_collection(self, item, collection):
+        key = item.get('key')
+        if not key:
+            raise ZoteroWriteError('Zotero : notice sans clé')
+        collections = item['data'].get('collections')
+        if isinstance(collections, list) and collection in collections:
+            return
+
+        # Pyzotero remplace toute la liste avec une précondition de version.
+        # Relire uniquement avant une écriture sur une notice incomplète ou modifiée.
+        if not isinstance(collections, list) or item.get('version') is None:
+            fresh = self.z.item(key)
+            if (not isinstance(fresh, dict) or fresh.get('key') != key
+                    or fresh.get('version') is None or not isinstance(fresh.get('data'), dict)
+                    or not isinstance(fresh['data'].get('collections'), list)):
+                raise ZoteroWriteError('Zotero : version ou collections indisponibles')
+            self.items[self.items.index(item)] = fresh
+            item = fresh
+            collections = item['data']['collections']
+            if collection in collections:
+                return
+        self.z.addto_collection(collection, item)
+        updated = {**item['data'], 'collections': [*collections, collection]}
+        self.items[self.items.index(item)] = {**item, 'data': updated, 'version': None}
+
+    def import_paper(self, p, collection):
+        item = self._find_paper(p)
+        if item is not None:
+            self._ensure_collection(item, collection)
+            return item['key']
+
+        data = self.z.item_template('journalArticle').copy()
+        data.update(
+            title=p.title, DOI=normalize_doi(p.doi), abstractNote=p.abstract or '',
+            date=p.date or '', publicationTitle=p.journal or '', url=p.url or '',
+            collections=[collection], tags=[{'tag': 'bibliowatch'}],
+            creators=[{'creatorType': 'author', 'name': author.strip()}
+                      for author in p.authors or [] if author and author.strip()],
+        )
+        response = self.z.create_items([data])
+        key = zotero_created_key(response)
+        created = _first_write(response, 'successful')
+        if _first_write(response, 'unchanged') is not None:
+            created = {'key': key, 'data': {**data, 'collections': []}}
+            self.items.append(created)
+            self._ensure_collection(created, collection)
+            return key
+        if not (isinstance(created, dict) and isinstance(created.get('data'), dict)
+                and 'version' in created):
+            created = {'key': key, 'data': data}
+        self.items.append(created)
+        return key
+
     def attach(self,key,path):
         if self.attachment_mode == 'none': return
         client=self.attachment_client()
