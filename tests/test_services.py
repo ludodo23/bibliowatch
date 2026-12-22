@@ -75,7 +75,7 @@ def zotero_service(monkeypatch):
 ])
 def test_zotero_reuses_existing_item(zotero_service, paper, item_data, collections):
     service, client = zotero_service
-    item = {'key': 'EXISTING', 'data': {**item_data, 'collections': collections}}
+    item = {'key': 'EXISTING', 'version': 1, 'data': {**item_data, 'collections': collections}}
     service.items.append(item)
 
     assert service.import_paper(paper, 'COL') == 'EXISTING'
@@ -280,3 +280,79 @@ def test_local_bibliographic_upload(zotero_service, tmp_path, monkeypatch):
     service.attach('ITEM', path)
     assert path.is_file()
     assert not Path(local.upload_attachments.call_args.args[0][0]['filename']).exists()
+
+
+def test_exact_doi_precedes_title_and_ignores_attachment(zotero_service):
+    service, client = zotero_service
+    service.items.extend([
+        dict(key='FILE', data=dict(itemType='attachment', title='CFD', collections=[])),
+        dict(key='TITLE', version=1, data=dict(title='CFD', collections=[])),
+        dict(key='DOI', data=dict(title='Updated', DOI='10.1/abc', collections=['COL'])),
+    ])
+    assert service.import_paper(Paper('CFD', doi='https://doi.org/10.1/ABC'), 'COL') == 'DOI'
+    assert service.import_paper(Paper('CFD'), 'COL') == 'TITLE'
+    client.create_items.assert_not_called()
+
+
+def test_version_and_collections_across_topics(zotero_service):
+    service, client = zotero_service
+    paper = Paper('CFD')
+    service.items.append(dict(key='KEY', version=1, data=dict(title='CFD', collections=['BASE'])))
+    client.item.return_value = dict(key='KEY', version=2,
+                                    data=dict(title='CFD', collections=['BASE', 'A', 'OTHER']))
+    for collection in ['A', 'A', 'B', 'B']:
+        assert service.import_paper(paper, collection) == 'KEY'
+    client.item.assert_called_once_with('KEY')
+    assert client.addto_collection.call_count == 2
+    assert client.addto_collection.call_args.args == ('B', client.item.return_value)
+
+
+def test_failed_patch_can_be_retried(zotero_service):
+    service, client = zotero_service
+    service.items.append(dict(key='KEY', version=1, data=dict(title='CFD', collections=[])))
+    client.addto_collection.side_effect = [ConnectionError(), None]
+    with pytest.raises(ConnectionError):
+        service.import_paper(Paper('CFD'), 'A')
+    assert service.import_paper(Paper('CFD'), 'A') == 'KEY'
+    assert client.addto_collection.call_count == 2
+
+
+def test_unchanged_response_checks_membership(zotero_service):
+    service, client = zotero_service
+    client.item_template.return_value = {}
+    client.create_items.return_value = {'unchanged': {'0': 'KEY'}}
+    client.item.return_value = dict(key='KEY', version=1, data=dict(title='CFD', collections=[]))
+    for _ in range(2):
+        assert service.import_paper(Paper('CFD'), 'A') == 'KEY'
+    client.addto_collection.assert_called_once()
+    client.create_items.assert_called_once()
+
+
+def test_incomplete_notice_does_not_replace_unknown_collections(zotero_service):
+    service, client = zotero_service
+    service.items.append(dict(key='KEY', data=dict(title='CFD')))
+    client.item.return_value = dict(key='KEY', data=dict(title='CFD'))
+    with pytest.raises(services.ZoteroWriteError, match='version ou collections'):
+        service.import_paper(Paper('CFD'), 'A')
+    client.addto_collection.assert_not_called()
+    client.create_items.assert_not_called()
+
+
+def test_pyzotero_patch_refreshes_missing_version(monkeypatch):
+    """Exécuter le vrai addto_collection en simulant uniquement le transport HTTP."""
+    monkeypatch.setenv('ZOTERO_LIBRARY_ID', '123')
+    monkeypatch.setenv('ZOTERO_API_KEY', 'dummy')
+    monkeypatch.setenv('ZOTERO_LIBRARY_TYPE', 'user')
+    monkeypatch.setattr(zotero.Zotero, 'top', lambda self: [])
+    monkeypatch.setattr(zotero.Zotero, 'everything', lambda self, rows: rows)
+    service = services.Zotero()
+    service.items.append(dict(key='KEY', data=dict(title='CFD', collections=[])))
+    fresh = dict(key='KEY', version=42, data=dict(title='CFD', collections=['ORIGINAL']))
+    monkeypatch.setattr(service.z, 'item', Mock(return_value=fresh))
+    request = Mock(return_value=Mock(headers={}, status_code=204))
+    monkeypatch.setattr(service.z.client, 'request', request)
+    assert service.import_paper(Paper('CFD'), 'TARGET') == 'KEY'
+    request.assert_called_once()
+    assert request.call_args.args[0] == 'PATCH'
+    assert request.call_args.kwargs['headers']['If-Unmodified-Since-Version'] == '42'
+    assert request.call_args.kwargs['json']['collections'] == ['ORIGINAL', 'TARGET']

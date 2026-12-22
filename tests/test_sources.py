@@ -87,3 +87,35 @@ def test_europe_pmc_selects_only_open_access_pdf(monkeypatch):
         params={'query': '(veille) AND FIRST_PDATE:[2024-01-01 TO 3000-01-01]',
                 'format': 'json', 'resultType': 'core', 'pageSize': 1000, 'sort': 'FIRST_PDATE desc'},
     )
+
+@pytest.mark.parametrize('delay, attempts', [('3', 2), ('60', 1), ('unknown', 1)])
+def test_retry_bibliographic_source(monkeypatch, delay, attempts):
+    unavailable = Mock(status_code=503, headers={'Retry-After': delay})
+    unavailable.raise_for_status.side_effect = HTTPError()
+    success = Mock(status_code=200)
+    success.json.return_value = {'results': []}
+    request = Mock(side_effect=[unavailable, success])
+    sleep = Mock()
+    monkeypatch.setattr(sources.requests, 'get', request)
+    monkeypatch.setattr(sources.time, 'sleep', sleep)
+    if attempts == 2:
+        assert sources.get('https://example.test', {}) == {'results': []}
+        sleep.assert_called_once_with(3)
+    else:
+        with pytest.raises(HTTPError):
+            sources.get('https://example.test', {})
+        sleep.assert_not_called()
+    assert request.call_count == attempts
+
+
+def test_persistent_service_failure(monkeypatch):
+    unavailable = Mock(status_code=503, headers={})
+    unavailable.raise_for_status.side_effect = HTTPError()
+    request = Mock(return_value=unavailable)
+    sleep = Mock()
+    monkeypatch.setattr(sources.requests, 'get', request)
+    monkeypatch.setattr(sources.time, 'sleep', sleep)
+    with pytest.raises(HTTPError):
+        sources.get('https://example.test', {})
+    sleep.assert_called_once_with(2)
+    assert request.call_count == 2

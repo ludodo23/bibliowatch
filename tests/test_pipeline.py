@@ -321,3 +321,48 @@ def test_pipeline_one_article_accepts_partial_json_without_extra_digest_call(
     assert 'Synthèse individuelle' in digest
     with closing(connect(tmp_path / 'data/watch.db')) as db:
         assert db.execute('SELECT status FROM decisions').fetchone()[0] == 'done'
+
+
+def test_zotero_rejection_then_rerun(tmp_path, monkeypatch, pipeline_config, capsys):
+    from pyzotero import zotero
+
+    papers = [Paper('RANS', doi='10.1/first', abstract=SOURCE_TEXT),
+              Paper('LES', doi='10.1/second', abstract=SOURCE_TEXT)]
+    monkeypatch.setitem(pipeline.SOURCES, 'fake', lambda *args: papers)
+    llm = Mock(usage=None)
+    llm.score.return_value = (90, 'OK')
+    llm.ask.side_effect = [scientific_answer(), scientific_answer(),
+                           digest_answer(['BW Article ' + p.key for p in papers])]
+    monkeypatch.setattr(pipeline, 'LLM', lambda limit: llm)
+    monkeypatch.setenv('ZOTERO_LIBRARY_ID', '123')
+    monkeypatch.setenv('ZOTERO_API_KEY', 'dummy')
+    monkeypatch.setenv('ZOTERO_ATTACHMENT_MODE', 'none')
+    client = Mock()
+    monkeypatch.setattr(zotero, 'Zotero', lambda *args: client)
+    client.everything.side_effect = lambda items: items
+    client.collections.return_value = [{'key': 'COL', 'data': {'name': 'BiblioWatch - Test'}}]
+    existing = dict(key='ITEM2', version=1, data=dict(DOI=papers[1].doi, collections=['COL']))
+    client.top.side_effect = [[], [existing]]
+    client.item_template.return_value = {}
+    client.create_items.side_effect = [
+        {'failed': {'0': {'code': 400, 'message': 'Invalid field PRIVATE_SENTINEL'}}},
+        {'successful': {'0': existing}},
+        {'successful': {'0': {'key': 'ITEM1'}}},
+    ]
+    assert pipeline.run(tmp_path, pipeline_config, dry=True) == 'dry-run'
+    client.top.assert_not_called()
+    assert pipeline.run(tmp_path, pipeline_config) == 'partial'
+    note = tmp_path / 'pages' / f'BW Article {papers[1].key}.md'
+    assert 'ITEM2' in note.read_text(encoding='utf-8')
+    note.write_text('Annotation personnelle', encoding='utf-8')
+    assert pipeline.run(tmp_path, pipeline_config) == 'success'
+    assert note.read_text(encoding='utf-8') == 'Annotation personnelle'
+    assert client.create_items.call_count == 3
+    assert llm.ask.call_count == 3
+    with closing(connect(tmp_path / 'data/watch.db')) as db:
+        assert db.execute('SELECT count(*) FROM papers WHERE zotero_key IS NOT NULL').fetchone()[0] == 2
+        assert db.execute("SELECT count(*) FROM decisions WHERE status='done' AND run_id=3").fetchone()[0] == 2
+        dump = '\n'.join(db.iterdump())
+    out, err = capsys.readouterr()
+    assert 'Invalid field' in dump
+    assert 'PRIVATE_SENTINEL' not in dump + out + err
