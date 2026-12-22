@@ -139,6 +139,9 @@ class LLM:
         from openai import RateLimitError
         import time
 
+        method = 'screening' if task == 'score' else (
+            'weekly-review' if isinstance(data, list) else 'article-analysis')
+        instruction = getattr(self, 'methods', {}).get(method, instruction)
         if self.calls >= self.limit:
             raise LLMQuotaError('Plafond d’appels LLM atteint pour cette exécution')
         self.calls += 1
