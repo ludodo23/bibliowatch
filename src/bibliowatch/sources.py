@@ -1,8 +1,18 @@
 import requests, os
+import time
 from .core import Paper, normalize_doi
 
 def get(url, params):
-    r=requests.get(url,params=params,timeout=45); r.raise_for_status(); return r.json()
+    """Une seule reprise pour les erreurs temporaires de passerelle ou de service."""
+    response = requests.get(url, params=params, timeout=45)
+    if response.status_code in (502, 503, 504):
+        delay = response.headers.get('Retry-After', '2')
+        # Ne jamais reprendre avant le délai annoncé, ni bloquer une veille longue.
+        if delay.isascii() and delay.isdigit() and len(delay) <= 2 and int(delay) <= 10:
+            time.sleep(int(delay))
+            response = requests.get(url, params=params, timeout=45)
+    response.raise_for_status()
+    return response.json()
 
 def abstract(index):
     return ' '.join(word for _,word in sorted((i,w) for w,positions in (index or {}).items() for i in positions))
