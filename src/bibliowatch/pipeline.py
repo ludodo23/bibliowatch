@@ -87,6 +87,7 @@ def resume_digests(root, cfg):
             if not pending:
                 return 'success'
             llm = LLM(cfg['max_llm_calls_per_run'])
+            llm.diagnostics_dir = root / 'data/llm'
             if cfg.get('llm'): llm.configure(cfg['llm'])
             failures = 0
             for row in pending:
@@ -182,6 +183,7 @@ def run(root,cfg,dry=False):
     root=Path(root); data=root/'data'; data.mkdir(exist_ok=True)
     with FileLock(str(data/'run.lock'),timeout=0):
         db=connect(data/'watch.db'); llm=LLM(cfg['max_llm_calls_per_run']); zot=None if dry else Zotero()
+        llm.diagnostics_dir = root / 'data/llm'
         if cfg.get('llm'): llm.configure(cfg['llm'])
         if not dry and 'zotero' in cfg: zot.configure(cfg['zotero'])
         rid=db.execute('INSERT INTO runs(started,status) VALUES (?,?)',(now(),'running')).lastrowid; db.commit(); errors=[]

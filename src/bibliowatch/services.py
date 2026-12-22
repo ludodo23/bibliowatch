@@ -156,11 +156,8 @@ class LLM:
             self._pace(messages, budget)
             try:
                 self._last_request = time.monotonic()
-                response = self.client.chat.completions.create(
-                    model=self.model, messages=messages, **options,
-                )
-                self._record_usage(response)
-                content = response.choices[0].message.content or ''
+                from .diagnostics import request
+                content = request(self, messages, options, task, data, attempt)
                 if not content.strip():
                     raise ValueError('Réponse LLM vide : augmenter le budget de sortie')
                 return content
