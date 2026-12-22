@@ -13,6 +13,15 @@ from .scientific import (
 from .services import LLM
 
 
+def analysis_payload(title, basis, excerpts):
+    return {
+        'title': title,
+        'basis': basis,
+        'passages': [{'id': p['id'], 'texte': p['texte']} for p in excerpts],
+        'partial_source': True,
+    }
+
+
 def reanalyze(root, cfg, paper_id, output_dir=None, *, extraction_profile='baseline', trace_passages=False):
     """Un appel LLM maximum. La base, les notes originales et Zotero restent intacts."""
     root = Path(root)
@@ -53,12 +62,7 @@ def reanalyze(root, cfg, paper_id, output_dir=None, *, extraction_profile='basel
         llm.configure(cfg['llm'])
     raw = llm.ask(
         ANALYSIS_INSTRUCTION,
-        {
-            'title': title,
-            'basis': basis,
-            'passages': [{'id': p['id'], 'texte': p['texte']} for p in excerpts],
-            'partial_source': True,
-        },
+        analysis_payload(title, basis, excerpts),
     )
     verified = verified_analysis(raw, text, passages=excerpts)
     md = render_article(
