@@ -89,3 +89,12 @@ Le workflow développeur (PDM, `pdm.lock`, tests et couverture, contributions et
   Sur Windows, remplacer `.venv/bin/python` par `.\.venv\Scripts\python.exe`. Ne pas partager la clé affichée.
 - `--dry-run` appelle le **LLM réel** et écrit dans SQLite : ce n'est pas un mode hors réseau.
 - Consulter les [flux LLM/Zotero/Logseq](sequence.md) avant de configurer une veille automatique.
+
+## Indisponibilité des sources
+
+Pour une recherche OpenAlex ou Europe PMC qui échoue avec le code HTTP
+502, 503 ou 504, BiblioWatch réessaie une seule fois après deux secondes.
+Si le serveur fournit `Retry-After` en secondes, la veille attend la durée
+indiquée jusqu’à dix secondes. Au-delà, ou si le délai est illisible ou
+donné sous forme de date, la veille passe à la suite et consigne l’échec.
+Cette règle concerne uniquement les requêtes de recherche bibliographique.
