@@ -58,7 +58,8 @@ def reanalyze(root, cfg, paper_id, output_dir=None, *, extraction_profile='basel
         ANALYSIS_PROMPTS[analysis_prompt],
         analysis_payload(title, basis, excerpts),
     )
-    verified = verified_analysis(raw, text, passages=excerpts)
+    from .recovery import recover
+    verified = recover(raw, text, excerpts)
     md = render_article(
         title, metadata.get('doi', ''), item['zotero_key'] or 'non-renseigne',
         basis, verified,

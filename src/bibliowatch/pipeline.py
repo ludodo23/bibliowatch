@@ -259,13 +259,14 @@ def run(root,cfg,dry=False):
                                 cached=None
                         if cached is None:
                             excerpts=source_passages(text)
-                            raw=llm.ask(ANALYSIS_INSTRUCTION,{
+                            from .recovery import analyze
+                            verified=analyze(llm, ANALYSIS_INSTRUCTION,{
                                 'title':p.title, 'basis':basis, 'passages':[
                                     {'id':item['id'],'texte':item['texte']} for item in excerpts
                                 ],
                                 'partial_source':('tronqué' in basis or 'partiel' in basis.lower() or 'abstract' in basis.lower()),
-                            })
-                            verified=verified_analysis(raw,text,passages=excerpts)
+                            }, text, excerpts)
+
                             cached={'schema':6,'source_hash':source_hash,'verified':verified}
                         else:
                             verified=cached['verified']

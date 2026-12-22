@@ -136,7 +136,7 @@ class LLM:
         self._usage_window.append((time.monotonic(), prompt + completion))
 
     def ask(self, instruction, data, *, task='analysis'):
-        from openai import RateLimitError
+        from openai import BadRequestError, RateLimitError
         import time
 
         if self.calls >= self.limit:
@@ -152,6 +152,24 @@ class LLM:
             # Toutes les réponses attendues par le pipeline sont désormais structurées.
             options['response_format'] = {'type': 'json_object'}
 
+        # Capacités déclarées par le déploiement, sans sonde réseau.
+        mode = os.getenv('LLM_RESPONSE_FORMAT', 'auto')
+        if mode not in ('auto', 'text', 'json_object', 'json_schema'):
+            raise ValueError('LLM_RESPONSE_FORMAT invalide')
+        if mode == 'text' or getattr(self, '_format_rejected', False):
+            options.pop('response_format', None)
+        elif mode == 'json_object':
+            options['response_format'] = {'type': mode}
+        elif mode == 'json_schema':
+            from importlib.util import find_spec
+            if find_spec('bibliowatch.contracts') is None:
+                raise ValueError('Contrats JSON indisponibles pour ce fournisseur')
+            from .contracts import ScreeningDecision, ArticleAnalysis, WeeklyReview
+            contract = ScreeningDecision if task == 'score' else (
+                WeeklyReview if isinstance(data, list) else ArticleAnalysis)
+            options['response_format'] = dict(type=mode, json_schema={
+                'name': contract.__name__, 'schema': contract.model_json_schema()})
+
         for attempt in range(3):
             self._pace(messages, budget)
             try:
@@ -164,6 +182,17 @@ class LLM:
                 if not content.strip():
                     raise ValueError('Réponse LLM vide : augmenter le budget de sortie')
                 return content
+            except BadRequestError as error:
+                # Ne dégrader le mode que pour un refus explicite du format.
+                message = str(error).lower()
+                if ('response_format' not in options or 'response_format' not in message
+                        or not any(term in message for term in ('unsupported', 'not supported', 'unknown parameter'))):
+                    raise
+                self._format_rejected = True
+                if attempt == 2 or self.calls >= self.limit:
+                    raise ValueError('Format LLM refusé, reprise impossible') from None
+                self.calls += 1
+                options.pop('response_format')
             except RateLimitError as error:
                 kind = _quota_kind(error)
                 if kind == 'prompt':
