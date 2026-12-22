@@ -69,3 +69,27 @@ même PDF, modèle, titre, budget et profil entre deux essais.
 Comparer les empreintes `text_sha256` pour vérifier que les deux essais ont
 bien utilisé les mêmes extraits. Dans la CLI principale, seule la commande
 `reanalyze` accepte `--analysis-prompt`. La veille habituelle reste inchangée.
+
+## Campagnes YAML
+
+Placer les deux fichiers privés dans `data/bw003`. Exécuter
+`python -m bibliowatch.campaign config/bw003.yaml` pour contrôler les
+empreintes et le budget hors ligne. Ajouter `--execute` pour autoriser les
+15 générations sur Ollama. Plafond de 36 générations par campagne.
+Le dossier `output/campaign` conserve le protocole par empreinte, le commit
+si disponible et les rapports par document. L’alias remplace le nom du
+modèle dans les rapports. Les tokens manquants sont comptés séparément.
+La variabilité est l’écart type du nombre de faits retenus par essai réussi.
+Comparer les mêmes empreintes avant publication et annoter manuellement
+les erreurs de cible, de chiffres et de sens sur les pages de référence.
+
+Pour calibrer la revue, deux lecteurs annotent indépendamment les mêmes
+premières fiches et résolvent leurs désaccords avant de figer les critères.
+Dans `review.json`, renseigner par fiche le nombre de faits exacts
+(`correct`), directement justifiés par la citation (`supported`), de limites
+bien attribuées (`attributed`), de faits attendus (`expected`) et de faits
+attendus retrouvés (`covered`). Compter chaque fait attendu une seule fois.
+Lancer `python -m bibliowatch.campaign chemin/vers/review.json --review`
+pour calculer les rapports cumulés sur les fiches produites. Une catégorie
+sans observation reste nulle. Lire ces rapports avec le taux de succès,
+qui inclut les échecs de génération.
