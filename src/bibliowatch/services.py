@@ -1,5 +1,6 @@
 import os,json,requests,tempfile,re,shutil
 from pathlib import Path
+from .methods import instruction
 from .core import normalize_doi
 from .naming import DEFAULT_TEMPLATE, render_filename, naming_settings
 
@@ -187,12 +188,7 @@ class LLM:
 
     def score(self, p, t):
         raw = self.ask(
-            'Évalue uniquement la pertinence THÉMATIQUE du titre et du résumé par '
-            'rapport à la question et aux critères inclusion/exclusion. '
-            'Un résumé court ou l’absence de résultats détaillés ne suffisent pas '
-            'à diminuer le score thématique ; ne juge pas la qualité scientifique. '
-            'Retourne uniquement un JSON avec score entier 0 à 100 et reason court. '
-            'Si exclusion certaine, score 0.',
+            instruction('screening'),
             {'question': t['question'], 'inclusion': t.get('inclusion', []),
              'exclusion': t.get('exclusion', []), 'title': p.title,
              'abstract': p.abstract},

@@ -73,5 +73,13 @@ print(list(loader.load_all()))
 
 Le répertoire relatif est résolu lors de la création du chargeur. Ajouter
 un dossier ou modifier une méthode ne demande aucune modification de Python.
-Cette API prépare le branchement au pipeline du ticket #6. Les commandes de
-veille V1 continuent d’utiliser leurs consignes actuelles.
+
+## Méthodes fournies
+
+Le paquet installe les dossiers `scientific-screening`,
+`scientific-article-analysis` et `scientific-weekly-review` sous
+`src/bibliowatch/resources/skills` dans les sources. La consigne assemble le
+corps de SKILL.md et `templates/prompt.txt`. La variante BW-006 ajoute
+`templates/bw006.txt`. Modifier le texte, incrémenter la version, reconstruire
+le paquet si nécessaire et redémarrer le processus. Les fichiers restent
+des données UTF-8. Les contrôles de provenance restent dans Python.
