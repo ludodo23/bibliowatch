@@ -1,0 +1,4 @@
+criteria: [fermeture, paroi, maillage, solveur, Re, y+, validation, comparateurs, métriques, généralisation]
+budget: 5000
+profile: baseline
+analysis_prompt: baseline

@@ -117,3 +117,23 @@ Sous Linux, remplacer l'interpréteur Windows par .venv/bin/python.
 **GO** seulement après validation des points critiques, CI verte sur le SHA exact de main, documentation accessible, aucune anomalie P0 ouverte, sauvegarde testée et décision explicite du propriétaire. Une limitation acceptée doit être notée dans la release.
 
 Après un GO : figer le code, rédiger les notes de version et le changelog, taguer exactement le commit validé en v1.0.0, puis publier la GitHub Release. **Ne pas créer tag ou release sans accord final du propriétaire.**
+
+## Expérience facultative par rubrique
+
+Depuis la racine, lancer `python -m bibliowatch.sections article.pdf --model qwen2.5:7b --execute`.
+Modifier les critères dans `config/rubriques.yaml` avant la campagne.
+Une génération unique et quatre générations spécialisées utilisent les mêmes
+passages. La relance reprend uniquement les étapes manquantes sous
+`output/sections`. Changer de modèle, d’entrée ou de grille crée un autre
+dossier. Les traces restent privées.
+
+Relire les deux variantes dans `results.json` et compléter `review.json`
+avec `étayé`, `contredit`, `inconnu` ou `N/A` par critère. Justifier
+chaque contradiction par une page. Contrôler séparément la cible de chaque
+limite et les hypothèses présentées comme constats. Comparer les tentatives,
+les tokens et le temps total. L’expérience ne publie aucune fiche.
+
+Lancer `python -m bibliowatch.sections chemin/du/dossier --review` pour
+comparer couverture, inconnues, contradictions, durée, tokens connus et
+nombre de tentatives. Une contradiction demande une justification. Le
+statut N/A exclut le critère du dénominateur, un inconnu reste compté.
