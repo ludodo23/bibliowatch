@@ -126,4 +126,9 @@ def load_config(path):
         location = getattr(exc, 'problem_mark', None)
         line = f' ligne {location.line + 1}' if location else ''
         raise ConfigurationError(f'{path} : syntaxe YAML invalide{line}') from exc
+    from .profiles import apply_profiles
+    try:
+        apply_profiles(data, path.parent.parent / 'profiles')
+    except (ValueError, RuntimeError) as exc:
+        raise ConfigurationError(f'profile : {exc}') from exc
     return validate_config(data)

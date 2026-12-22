@@ -142,6 +142,9 @@ class LLM:
         if self.calls >= self.limit:
             raise LLMQuotaError('Plafond d’appels LLM atteint pour cette exécution')
         self.calls += 1
+        if getattr(self, 'profile', None):
+            instruction += '\nProfil scientifique (contexte, sans valeur de preuve) : ' + json.dumps(
+                self.profile, ensure_ascii=False, sort_keys=True)
         messages = chat_messages(instruction, data)
         options = {}
         budget = self.score_max_tokens if task == 'score' else self.analysis_max_tokens

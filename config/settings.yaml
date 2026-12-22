@@ -15,6 +15,7 @@ zotero:
 
 topics:
   - id: piml_cfd_rans_wall
+    profile: cfd-piml
     name: PIML CFD - Turbulence RANS et paroi
     enabled: true
     question: >-
