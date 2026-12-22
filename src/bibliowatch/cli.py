@@ -17,6 +17,7 @@ def main():
         commands.append('compare-extractions')
     parser.add_argument('command', choices=commands)
     parser.add_argument('--root', default='.')
+    parser.add_argument('--corpus', help='Manifeste JSON pour compare-extractions')
     parser.add_argument('--dry-run', action='store_true')
     parser.add_argument('--extraction-profile', help='Profil de sélection des passages PDF')
     parser.add_argument('--paper-id', help='Identifiant du PDF local (commande reanalyze)')
@@ -37,6 +38,19 @@ def main():
     except ConfigurationError as exc:
         print(f'Configuration invalide : {exc}', file=sys.stderr)
         return 2
+    if bool(args.corpus) != (args.command == 'compare-extractions'):
+        parser.error('--corpus est obligatoire et réservé à compare-extractions')
+    if args.command == 'compare-extractions':
+        import json
+        from .comparison import compare_extractions
+        try:
+            report = compare_extractions(root, root / args.corpus, cfg['max_text_chars'])
+        except (ValueError, OSError, RuntimeError) as exc:
+            print(f'Comparaison impossible : {exc}', file=sys.stderr)
+            return 1
+        print(json.dumps(report, indent=2))
+        return int(any(profile['status'] != 'ok' for article in report['articles'].values()
+                       for profile in article['profiles'].values()))
     if args.command == 'check-config':
         print(f'Configuration valide : {root / "config/settings.yaml"}')
         return 0
