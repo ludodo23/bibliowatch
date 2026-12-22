@@ -1,4 +1,5 @@
 import argparse,sys
+from importlib.util import find_spec
 from pathlib import Path
 from dotenv import load_dotenv
 from .configuration import load_config, ConfigurationError
@@ -9,8 +10,14 @@ from .local_inventory import list_local_pdfs
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('command', choices=['run', 'resume', 'sync-pdfs', 'dashboard', 'check-config', 'reanalyze', 'list-local'])
+    commands = ['run', 'resume', 'sync-pdfs', 'dashboard', 'check-config', 'reanalyze', 'list-local']
+    if find_spec('bibliowatch.documentary'):
+        commands.append('extract')
+    if find_spec('bibliowatch.comparison'):
+        commands.append('compare-extractions')
+    parser.add_argument('command', choices=commands)
     parser.add_argument('--root', default='.')
+    parser.add_argument('--corpus', help='Manifeste JSON pour compare-extractions')
     parser.add_argument('--dry-run', action='store_true')
     parser.add_argument('--paper-id', help='Identifiant du PDF local (commande reanalyze)')
     parser.add_argument('--output-dir', help='Dossier de sortie distinct pour la réanalyse')
@@ -23,6 +30,19 @@ def main():
     except ConfigurationError as exc:
         print(f'Configuration invalide : {exc}', file=sys.stderr)
         return 2
+    if bool(args.corpus) != (args.command == 'compare-extractions'):
+        parser.error('--corpus est obligatoire et réservé à compare-extractions')
+    if args.command == 'compare-extractions':
+        import json
+        from .comparison import compare_extractions
+        try:
+            report = compare_extractions(root, root / args.corpus, cfg['max_text_chars'])
+        except (ValueError, OSError, RuntimeError) as exc:
+            print(f'Comparaison impossible : {exc}', file=sys.stderr)
+            return 1
+        print(json.dumps(report, indent=2))
+        return int(any(profile['status'] != 'ok' for article in report['articles'].values()
+                       for profile in article['profiles'].values()))
     if args.command == 'check-config':
         print(f'Configuration valide : {root / "config/settings.yaml"}')
         return 0
