@@ -1,4 +1,6 @@
 import argparse,sys
+import json
+from .comparison import compare_extractions
 from pathlib import Path
 from dotenv import load_dotenv
 from .configuration import load_config, ConfigurationError
@@ -10,7 +12,7 @@ from .local_inventory import list_local_pdfs
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('command', choices=['run', 'resume', 'sync-pdfs', 'dashboard', 'check-config', 'reanalyze', 'list-local', 'extract'])
+    parser.add_argument('command', choices=['run', 'resume', 'sync-pdfs', 'dashboard', 'check-config', 'reanalyze', 'list-local', 'extract', 'compare-extractions'])
     parser.add_argument('--root', default='.')
     parser.add_argument('--dry-run', action='store_true')
     parser.add_argument('--paper-id', help='Identifiant du PDF local (commande reanalyze)')
@@ -19,7 +21,10 @@ def main():
     parser.add_argument('--extraction-profile', choices=['baseline', 'bw007', 'bw007-v2', 'bw007-v3', 'bw007-v4', 'bw007-v5', 'bw007-v6', 'bw007-v7'], default=None)
     parser.add_argument('--trace-passages', action='store_true')
     parser.add_argument('--full-index', action='store_true', help='Exporter aussi l’index documentaire V4')
+    parser.add_argument('--corpus', help='Manifeste JSON pour compare-extractions')
     args = parser.parse_args()
+    if bool(args.corpus) != (args.command == 'compare-extractions'):
+        parser.error('--corpus est obligatoire et réservé à compare-extractions')
     if args.full_index and (args.command != 'extract' or args.extraction_profile not in ('bw007-v4', 'bw007-v5', 'bw007-v6', 'bw007-v7')):
         parser.error('--full-index requiert extract --extraction-profile bw007-v4, bw007-v5, bw007-v6 ou bw007-v7')
     if args.command not in ('reanalyze', 'extract') and (args.extraction_profile or args.trace_passages):
@@ -34,6 +39,15 @@ def main():
     if args.command == 'check-config':
         print(f'Configuration valide : {root / "config/settings.yaml"}')
         return 0
+    if args.command == 'compare-extractions':
+        try:
+            report = compare_extractions(root, root / args.corpus, cfg['max_text_chars'])
+        except (ValueError, OSError, RuntimeError) as exc:
+            print(f'Comparaison impossible : {exc}', file=sys.stderr)
+            return 1
+        print(json.dumps(report, indent=2))
+        return int(any(profile['status'] != 'ok' for article in report['articles'].values()
+                       for profile in article['profiles'].values()))
     if args.command == 'list-local':
         try:
             entries, orphans, absent = list_local_pdfs(root, args.limit)
