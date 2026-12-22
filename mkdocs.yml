@@ -21,6 +21,7 @@ nav:
   - Séquence des appels: sequence.md
   - Exploitation et publication: exploitation.md
   - Recette V1 et gel: recette-v1.md
+  - Compte rendu de recette Linux: recette-v1-linux.md
   - Roadmap: ROADMAP.md
 markdown_extensions:
   - admonition

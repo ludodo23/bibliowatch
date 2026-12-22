@@ -21,6 +21,9 @@ def main():
     parser.add_argument('--dry-run', action='store_true')
     parser.add_argument('--extraction-profile', help='Profil de sélection des passages PDF')
     parser.add_argument('--paper-id', help='Identifiant du PDF local (commande reanalyze)')
+    from .experiment_options import ANALYSIS_PROMPTS
+    parser.add_argument('--analysis-prompt', choices=ANALYSIS_PROMPTS)
+    parser.add_argument('--trace-passages', action='store_true')
     parser.add_argument('--output-dir', help='Dossier de sortie distinct pour la réanalyse')
     parser.add_argument('--limit', type=int, default=30, help='Nombre maximal de PDF à afficher dans list-local (30 par défaut)')
     parser.add_argument('--full-index', action='store_true', help='Exporter aussi l’index documentaire V4')
@@ -33,6 +36,8 @@ def main():
     if args.extraction_profile is not None and args.command not in ('extract', 'reanalyze'):
         parser.error('--extraction-profile est réservé à extract ou reanalyze')
     try:
+        if args.command != 'reanalyze' and (args.analysis_prompt or args.trace_passages):
+            parser.error('--analysis-prompt et --trace-passages sont réservés à reanalyze')
         # Toujours avant l'initialisation des clients LLM/Zotero, y compris pour le dashboard.
         cfg = load_config(root / 'config/settings.yaml')
     except ConfigurationError as exc:
@@ -90,7 +95,16 @@ def main():
         if not args.paper_id:
             parser.error('reanalyze requiert --paper-id')
         try:
-            destination, usage = reanalyze(root, cfg, args.paper_id, args.output_dir)
+            options = {}
+            if args.analysis_prompt:
+                options['analysis_prompt'] = args.analysis_prompt
+                print(f'Prompt scientifique : {args.analysis_prompt}', flush=True)
+            if args.extraction_profile:
+                options['extraction_profile'] = args.extraction_profile
+                print(f'Profil extraction : {args.extraction_profile}', flush=True)
+            if args.trace_passages:
+                options['trace_passages'] = True
+            destination, usage = reanalyze(root, cfg, args.paper_id, args.output_dir, **options)
         except (ValueError, FileNotFoundError) as exc:
             print(f'Réanalyse impossible : {exc}', file=sys.stderr)
             return 1
