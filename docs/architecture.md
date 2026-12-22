@@ -67,3 +67,13 @@ Les limites de `max_llm_calls_per_run` portent sur le **nombre d'appels logiques
 - Le dashboard ne lance pas lui-même la veille : `bibliowatch run` ou un planificateur externe est nécessaire.
 
 Voir aussi [séquence complète](sequence.md) et [exploitation / documentation auto](exploitation.md).
+
+## Consigne expérimentale BW-006
+
+Le registre Python `bibliowatch.scientific.ANALYSIS_PROMPTS` expose
+`baseline` (consigne V1) et `bw006` (consigne V1 suivie d’une grille CFD).
+La veille habituelle conserve la consigne V1. Pour évaluer la variante,
+conserver le même modèle et les mêmes passages, puis contrôler la couverture
+du solveur, du maillage et de y+, la distinction des comparateurs et la
+justification de chaque limite. Une rubrique peut rester vide si les
+extraits ne permettent aucune conclusion.
