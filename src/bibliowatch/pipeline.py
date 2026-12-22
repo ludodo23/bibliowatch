@@ -279,8 +279,6 @@ def run(root,cfg,dry=False):
                     except Exception as e:
                         detail = str(e) if isinstance(e,ZoteroWriteError) else type(e).__name__
                         traceback.print_tb(e.__traceback__)
-                        if isinstance(e, KeyError):
-                            print(f'Missing key: {e!s}', flush=True)
                         errors.append(type(e).__name__); db.execute("UPDATE decisions SET status='error',error=? WHERE run_id=? AND topic=? AND paper_id=?",(detail,rid,t['id'],p.key)); db.commit(); event(f'Article {p.key}: {detail}')
                 if not dry:
                     # Persister l'entrée avant l'appel LLM : une erreur 429
