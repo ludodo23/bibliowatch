@@ -8,7 +8,7 @@ from pathlib import Path
 from .core import connect, write_note
 from .documentary import EXTRACTORS
 from .scientific import (
-    ANALYSIS_INSTRUCTION, source_passages, verified_analysis, render_article,
+    ANALYSIS_PROMPTS, source_passages, verified_analysis, render_article,
 )
 from .services import LLM
 
@@ -22,8 +22,11 @@ def analysis_payload(title, basis, excerpts):
     }
 
 
-def reanalyze(root, cfg, paper_id, output_dir=None, *, extraction_profile='baseline', trace_passages=False):
+def reanalyze(root, cfg, paper_id, output_dir=None, *, extraction_profile='baseline',
+              trace_passages=False, analysis_prompt='baseline'):
     """Un appel LLM maximum. La base, les notes originales et Zotero restent intacts."""
+    if analysis_prompt not in ANALYSIS_PROMPTS:
+        raise ValueError('Variante de prompt inconnue')
     root = Path(root)
     if not re.fullmatch(r'[0-9a-f]{24}', paper_id):
         raise ValueError('paper-id invalide : identifiant hexadécimal de 24 caractères attendu')
@@ -51,7 +54,7 @@ def reanalyze(root, cfg, paper_id, output_dir=None, *, extraction_profile='basel
             folder = root / folder
         folder.mkdir(parents=True, exist_ok=True)
         stamp = datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S-%f')
-        trace = dict(profile=extraction_profile, paper_id=paper_id,
+        trace = dict(profile=extraction_profile, analysis_prompt=analysis_prompt, paper_id=paper_id,
                      max_text_chars=cfg['max_text_chars'], selected_chars=len(text),
                      sha256=hashlib.sha256(text.encode('utf-8')).hexdigest(),
                      basis=basis, passages=excerpts)
@@ -61,7 +64,7 @@ def reanalyze(root, cfg, paper_id, output_dir=None, *, extraction_profile='basel
     if cfg.get('llm'):
         llm.configure(cfg['llm'])
     raw = llm.ask(
-        ANALYSIS_INSTRUCTION,
+        ANALYSIS_PROMPTS[analysis_prompt],
         analysis_payload(title, basis, excerpts),
     )
     verified = verified_analysis(raw, text, passages=excerpts)

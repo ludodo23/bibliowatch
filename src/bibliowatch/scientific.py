@@ -53,6 +53,33 @@ ANALYSIS_INSTRUCTION = (
     "a posteriori, RANS sans traductions approximatives. "
     "Ne fabrique ni citation, ni page, ni niveau de preuve clinique."
 )
+BW006_ANALYSIS_INSTRUCTION = ANALYSIS_INSTRUCTION + (
+    " GRILLE BW006 : avant de répondre, parcourir tous les passages et inventorier "
+    "les faits distincts disponibles pour chaque rubrique. Ne pas se limiter à un "
+    "fait par rubrique. Ne pas imposer de quota si les preuves manquent. "
+    "METHODE : rechercher explicitement famille de fermeture, terme corrigé, "
+    "données, variables d'entrée, géométries d'entraînement et de validation, "
+    "Reynolds, solveur, maillage, y+, contraintes physiques et méthode d'inférence. "
+    "RESULTATS : distinguer chaque modèle et son comparateur, validation a priori "
+    "et a posteriori, grandeur prédite et terme corrigé. Restituer les valeurs "
+    "numériques disponibles avec leur signification et leur périmètre. "
+    "LIMITES : vérifier que le passage démontre la faiblesse du sujet nommé ; "
+    "une équation isolée ou une difficulté générale ne suffit pas. Ne pas "
+    "transformer une baisse de précision en absence de gain sans preuve. "
+    "Si aucune limite n'est étayée, laisser la liste vide. "
+    "Avant émission, vérifier chaque affirmation contre son passage exact, "
+    "supprimer les doublons et les affirmations non étayées. Conserver les "
+    "termes scientifiques usuels : énergie cinétique turbulente (TKE), "
+    "extraction symbolique, simulation des grandes échelles (LES), "
+    "contraintes sous-maille (SGS), gradients adjoints. "
+    "Respecter strictement les types JSON demandés ; aucun commentaire hors JSON."
+)
+
+ANALYSIS_PROMPTS = {
+    'baseline': ANALYSIS_INSTRUCTION,
+    'bw006': BW006_ANALYSIS_INSTRUCTION,
+}
+
 DIGEST_INSTRUCTION = (
     "Compare uniquement les informations vérifiées des fiches fournies, "
     "sans extrapoler au-delà des extraits. JSON uniquement, sans Markdown : "

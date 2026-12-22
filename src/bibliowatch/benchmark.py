@@ -11,7 +11,7 @@ import requests
 
 from .documentary import EXTRACTORS
 from .reanalysis import analysis_payload
-from .scientific import (ANALYSIS_FIELDS, ANALYSIS_INSTRUCTION, render_article,
+from .scientific import (ANALYSIS_FIELDS, ANALYSIS_PROMPTS, render_article,
                          source_passages, verified_analysis)
 from .services import chat_messages
 
@@ -78,7 +78,7 @@ def save_report(folder, report):
     trials = report['trials']
     report['successes'] = sum(t['status'] == 'ok' for t in trials)
     (folder / 'rapport.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
-    lines = ['# Recette Ollama', '', f"Modèle `{report['model']}` · Profil `{report['profile']}`",
+    lines = ['# Recette Ollama', '', f"Modèle `{report['model']}` · Profil `{report['profile']}` · Consigne `{report['analysis_prompt']}`",
              '', f"Fiches générées avec au moins une référence valide : {report['successes']}/{len(trials)}",
              '', '| Caractères max. | Essai | État | Secondes | Tokens entrée / sortie | Fiche |',
              '|---:|---:|---|---:|---|---|']
@@ -100,8 +100,9 @@ def run(args, session):
     folder = Path('output/benchmark') / datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S-%f')
     folder.mkdir(parents=True)
     print(folder, flush=True)
-    report = dict(model=args.model, model_digest=model_hash, pdf_sha256=pdf_hash,
-                  profile=args.profile, options=OPTIONS, prompt_sha256=digest(ANALYSIS_INSTRUCTION),
+    instruction = ANALYSIS_PROMPTS[args.analysis_prompt]
+    report = dict(analysis_prompt=args.analysis_prompt, model=args.model, model_digest=model_hash, pdf_sha256=pdf_hash,
+                  profile=args.profile, options=OPTIONS, prompt_sha256=digest(instruction),
                   budgets=args.budgets, repeats=args.repeat, trials=[])
     for budget in args.budgets:
         try:
@@ -113,7 +114,7 @@ def run(args, session):
             save_report(folder, report)
             continue
         passages = source_passages(text)
-        messages = chat_messages(ANALYSIS_INSTRUCTION, analysis_payload(args.title, basis, passages))
+        messages = chat_messages(instruction, analysis_payload(args.title, basis, passages))
         for index in range(1, args.repeat + 1):
             row = trial(session, args.model, messages, text, passages, args.title, basis,
                         folder / f'fiche-{budget}-{index}.md')
@@ -130,6 +131,7 @@ def main(argv=None):
     parser.add_argument('pdf', type=Path)
     parser.add_argument('--title', default='Article local')
     parser.add_argument('--model', default='qwen2.5:7b')
+    parser.add_argument('--analysis-prompt', choices=ANALYSIS_PROMPTS, default='baseline')
     parser.add_argument('--profile', choices=EXTRACTORS, default='baseline')
     parser.add_argument('--budgets', type=int, nargs='+', default=[3000],
                         choices=[3000, 5000, 7500, 10000])

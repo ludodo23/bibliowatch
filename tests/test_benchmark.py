@@ -69,3 +69,14 @@ def test_failure(local, tmp_path, raw, reason, status):
 def test_unknown_model(local):
     assert b.main(['test.pdf', '--model', 'absent']) == 1
     local.post.assert_not_called()
+
+
+def test_combined_scientific_profiles(local, tmp_path):
+    local.post.return_value = completion(json.dumps(dict(
+        objectif=[dict(affirmation='Proposer une fermeture.', passage_id='P1')])))
+    assert b.main(['test.pdf', '--profile', 'bw007-v7', '--analysis-prompt', 'bw006']) == 0
+    report = json.loads(next(tmp_path.rglob('rapport.json')).read_text())
+    assert report['analysis_prompt'] == 'bw006'
+    assert report['profile'] == 'bw007-v7'
+    system = local.post.call_args.kwargs['json']['messages'][0]['content']
+    assert system.startswith(b.ANALYSIS_PROMPTS['bw006'])

@@ -49,3 +49,18 @@ justifie le propos, les chiffres et le comparateur. Vérifier particulièrement
 les limites des modèles concurrents attribuées au nouveau modèle, les résultats
 LES extrapolés au RANS et les paramètres de maillage oubliés. Comparer les
 omissions entre répétitions. Une rubrique vide peut être justifiée par les extraits.
+
+## Combiner les branches expérimentales
+
+Le paramètre `--analysis-prompt bw006` sélectionne la consigne BW-006.
+Il fonctionne avec chaque profil BW-007. Pour isoler son effet, garder le
+même PDF, modèle, titre, budget et profil entre deux essais.
+
+```powershell
+.\tester-ollama.cmd "C:\Articles\RANS.pdf" --profile bw007-v7 --analysis-prompt baseline
+.\tester-ollama.cmd "C:\Articles\RANS.pdf" --profile bw007-v7 --analysis-prompt bw006
+```
+
+Comparer les empreintes `text_sha256` pour vérifier que les deux essais ont
+bien utilisé les mêmes extraits. Dans la CLI principale, seule la commande
+`reanalyze` accepte `--analysis-prompt`. La veille habituelle reste inchangée.

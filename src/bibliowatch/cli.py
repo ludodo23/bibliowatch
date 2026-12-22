@@ -1,5 +1,6 @@
 import argparse,sys
 import json
+from .scientific import ANALYSIS_PROMPTS
 from .comparison import compare_extractions
 from pathlib import Path
 from dotenv import load_dotenv
@@ -22,7 +23,10 @@ def main():
     parser.add_argument('--trace-passages', action='store_true')
     parser.add_argument('--full-index', action='store_true', help='Exporter aussi l’index documentaire V4')
     parser.add_argument('--corpus', help='Manifeste JSON pour compare-extractions')
+    parser.add_argument('--analysis-prompt', choices=ANALYSIS_PROMPTS)
     args = parser.parse_args()
+    if args.analysis_prompt and args.command != 'reanalyze':
+        parser.error('--analysis-prompt est réservé à reanalyze')
     if bool(args.corpus) != (args.command == 'compare-extractions'):
         parser.error('--corpus est obligatoire et réservé à compare-extractions')
     if args.full_index and (args.command != 'extract' or args.extraction_profile not in ('bw007-v4', 'bw007-v5', 'bw007-v6', 'bw007-v7')):
@@ -84,6 +88,9 @@ def main():
             parser.error('reanalyze requiert --paper-id')
         try:
             options = {}
+            if args.analysis_prompt:
+                options['analysis_prompt'] = args.analysis_prompt
+                print(f'Prompt scientifique : {args.analysis_prompt}', flush=True)
             if args.extraction_profile:
                 options['extraction_profile'] = args.extraction_profile
                 print(f'Profil extraction : {args.extraction_profile}', flush=True)
