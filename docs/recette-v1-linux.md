@@ -30,6 +30,52 @@ Les six branches distantes présentes avant publication ont été vérifiées. L
 
 La recette conserve main et le tag v1.0.0 intacts. Pas de validation sur Windows, sur la RTX, avec un modèle Ollama réel, une bibliothèque Zotero distante, Zotero Desktop, WebDAV ou un graphe Logseq personnel. La justesse scientifique des fiches reste à mesurer sur corpus réel. Ces résultats ne valent pas validation complète de mise en production.
 
+## Mesure BW-007 sur deux PDF
+
+Lancer `python experiments/bw007_coverage.py data/bw003` avec les deux PDF
+locaux `les.pdf` (DOI 10.1017/jfm.2026.12342) et `rans.pdf` (DOI
+10.48550/arxiv.2612.10832). Le script vérifie les empreintes des fichiers
+et retrouve des groupes de termes sur la page attendue, dans un même
+passage. La normalisation Unicode sert uniquement à repérer les termes.
+`not_in_passages` signifie « non retrouvé dans les extraits ». Le document
+peut contenir l’information ailleurs.
+
+Avec PyMuPDF 1.28.2, les 64 extractions respectent leur budget. Les
+colonnes de chaque article suivent les budgets de 3 000, 5 000, 7 500
+et 10 000 caractères. Le CSV `experiments/bw007_results.csv` détaille
+le volume de texte, les pages et les fins sans ponctuation terminale.
+Ce dernier indicateur peut aussi compter des titres et des équations.
+
+| Profil | Repères LES sur 4 | Repères RANS sur 5 |
+|---|---|---|
+| baseline | 2, 2, 2, 3 | 0, 0, 0, 0 |
+| bw007 | 1, 1, 1, 1 | 0, 0, 0, 0 |
+| V2 | 1, 1, 1, 1 | 2, 2, 2, 2 |
+| V3 | 0, 0, 0, 0 | 2, 2, 2, 2 |
+| V4 | 1, 1, 1, 1 | 0, 1, 1, 3 |
+| V5 | 0, 0, 0, 1 | 0, 0, 0, 0 |
+| V6 | 0, 0, 0, 0 | 1, 1, 2, 2 |
+| V7 | 1, 1, 1, 1 | 4, 4, 4, 4 |
+
+V7 retrouve le solveur, le maillage, les valeurs de y+ et une limite
+du modèle RANS, mais manque la géométrie. Pour LES, il ne conserve que
+le repère de limitation. La sélection par défaut est maintenue.
+Les caractères mesurent le volume transmis, sans estimation de coût en
+tokens. Vérifier la force probante des citations avec un lecteur du domaine
+avant toute généralisation. Deux articles ne suffisent pas à classer les profils.
+
+### Vérification des passages à 5 000 caractères
+
+Contrôle documentaire assisté, à confirmer en revue humaine. Dans RANS V7,
+P19, P20 et P21 donnent respectivement le solveur d’évaluation, les dimensions
+des maillages et les deux bornes de y+ (page 22). P27 précise la condition
+limitant la correction positive (page 30). La sélection LES V7, P28,
+attribue la restriction sur le forçage à tous les modèles comparés (page 25).
+Dans LES baseline, P25 contient deux repères mais décrit seulement la
+comparaison a priori. Ce passage seul ne justifie aucune conclusion sur
+la performance a posteriori. Compter les repères sans vérifier leur sens
+surestimerait donc la qualité de la preuve.
+
 ## Reproduire une réanalyse
 
 La commande suivante utilise les variantes par défaut. Remplacer IDENTIFIANT
