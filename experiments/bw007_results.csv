@@ -1,0 +1,65 @@
+document,profile,budget,chars,pages,found,expected,not_in_passages,incomplete_endings
+les,baseline,3000,2991,5,2,4,method limits,7
+les,bw007,3000,2989,11,1,4,method comparison transfer,6
+les,bw007-v2,3000,2972,8,1,4,method comparison transfer,0
+les,bw007-v3,3000,2991,7,0,4,method comparison transfer limits,0
+les,bw007-v4,3000,2993,7,1,4,method comparison transfer,0
+les,bw007-v5,3000,2994,9,0,4,method comparison transfer limits,0
+les,bw007-v6,3000,2990,11,0,4,method comparison transfer limits,0
+les,bw007-v7,3000,2987,10,1,4,method comparison transfer,0
+les,baseline,5000,4998,5,2,4,method limits,10
+les,bw007,5000,4991,13,1,4,method comparison transfer,9
+les,bw007-v2,5000,5000,11,1,4,method comparison transfer,0
+les,bw007-v3,5000,4988,9,0,4,method comparison transfer limits,0
+les,bw007-v4,5000,4993,10,1,4,method comparison transfer,0
+les,bw007-v5,5000,4992,14,0,4,method comparison transfer limits,0
+les,bw007-v6,5000,4975,15,0,4,method comparison transfer limits,0
+les,bw007-v7,5000,4944,13,1,4,method comparison transfer,0
+les,baseline,7500,7464,4,2,4,method limits,10
+les,bw007,7500,7498,19,1,4,method comparison transfer,13
+les,bw007-v2,7500,7477,15,1,4,method comparison transfer,0
+les,bw007-v3,7500,7454,13,0,4,method comparison transfer limits,0
+les,bw007-v4,7500,7500,13,1,4,method comparison transfer,0
+les,bw007-v5,7500,7462,14,0,4,method comparison transfer limits,0
+les,bw007-v6,7500,7474,19,0,4,method comparison transfer limits,0
+les,bw007-v7,7500,7454,14,1,4,method comparison transfer,0
+les,baseline,10000,9990,4,3,4,limits,10
+les,bw007,10000,9992,19,1,4,method comparison transfer,16
+les,bw007-v2,10000,9982,15,1,4,method comparison transfer,0
+les,bw007-v3,10000,9995,14,0,4,method comparison transfer limits,0
+les,bw007-v4,10000,9967,14,1,4,method comparison transfer,0
+les,bw007-v5,10000,9957,16,1,4,method comparison transfer,0
+les,bw007-v6,10000,9998,20,0,4,method comparison transfer limits,0
+les,bw007-v7,10000,9972,16,1,4,method comparison transfer,0
+rans,baseline,3000,2983,7,0,5,geometry solver mesh wall limits,31
+rans,bw007,3000,2996,17,0,5,geometry solver mesh wall limits,29
+rans,bw007-v2,3000,2998,19,2,5,mesh wall limits,0
+rans,bw007-v3,3000,2955,23,2,5,mesh wall limits,0
+rans,bw007-v4,3000,2996,9,0,5,geometry solver mesh wall limits,0
+rans,bw007-v5,3000,2995,7,0,5,geometry solver mesh wall limits,0
+rans,bw007-v6,3000,2991,13,1,5,geometry solver mesh limits,0
+rans,bw007-v7,3000,2957,9,4,5,geometry,0
+rans,baseline,5000,4984,7,0,5,geometry solver mesh wall limits,51
+rans,bw007,5000,4980,20,0,5,geometry solver mesh wall limits,48
+rans,bw007-v2,5000,4974,28,2,5,mesh wall limits,0
+rans,bw007-v3,5000,3894,30,2,5,mesh wall limits,0
+rans,bw007-v4,5000,4988,10,1,5,geometry mesh wall limits,0
+rans,bw007-v5,5000,4982,13,0,5,geometry solver mesh wall limits,0
+rans,bw007-v6,5000,4977,14,1,5,geometry solver mesh limits,0
+rans,bw007-v7,5000,5000,11,4,5,geometry,0
+rans,baseline,7500,7498,8,0,5,geometry solver mesh wall limits,74
+rans,bw007,7500,7460,22,0,5,geometry solver mesh wall limits,71
+rans,bw007-v2,7500,6116,36,2,5,mesh wall limits,0
+rans,bw007-v3,7500,3894,30,2,5,mesh wall limits,0
+rans,bw007-v4,7500,7480,13,1,5,geometry mesh wall limits,0
+rans,bw007-v5,7500,7499,17,0,5,geometry solver mesh wall limits,0
+rans,bw007-v6,7500,7471,19,2,5,geometry solver limits,0
+rans,bw007-v7,7500,7471,17,4,5,geometry,0
+rans,baseline,10000,9981,8,0,5,geometry solver mesh wall limits,98
+rans,bw007,10000,9983,21,0,5,geometry solver mesh wall limits,95
+rans,bw007-v2,10000,6116,36,2,5,mesh wall limits,0
+rans,bw007-v3,10000,3894,30,2,5,mesh wall limits,0
+rans,bw007-v4,10000,9989,19,3,5,geometry limits,0
+rans,bw007-v5,10000,9955,22,0,5,geometry solver mesh wall limits,0
+rans,bw007-v6,10000,9979,22,2,5,geometry solver limits,0
+rans,bw007-v7,10000,9975,24,4,5,geometry,0

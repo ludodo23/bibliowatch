@@ -15,9 +15,16 @@ _END = re.compile(r'^(?:\d+\.?\s+|[IVX]+\.\s+)?(?:references|bibliography|acknow
 _REF = re.compile(r'^\[\d+\]\s')
 _ABSTRACT = re.compile(r'^abstract\b\s*[:.—-]?\s*', re.I)
 
+def _text_blocks(page):
+    # Le décodage des figures haute résolution peut dominer le coût du corpus.
+    import pymupdf
+    flags = pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_PRESERVE_IMAGES
+    return page.get_text('dict', sort=True, flags=flags)['blocks']
+
+
 def geometric_blocks(page):
     """Keep horizontal body lines; avoid interleaving rotated publisher text."""
-    for block in page.get_text('dict', sort=True)['blocks']:
+    for block in _text_blocks(page):
         lines = []
         for line in block.get('lines', []):
             dx, dy = line.get('dir', (1, 0))
@@ -149,7 +156,7 @@ def build_index_v4(path):
                                     boxes=list(boxes)))
                 pending.clear()
                 boxes.clear()
-            for block in page.get_text('dict', sort=True)['blocks']:
+            for block in _text_blocks(page):
                 for line in block.get('lines', []):
                     dx, dy = line.get('dir', (1, 0))
                     if dx < .95 or abs(dy) > .1:

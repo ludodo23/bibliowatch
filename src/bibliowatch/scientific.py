@@ -182,7 +182,7 @@ def verified_analysis(raw, source, passages=None):
                 quote = quote.strip()
                 page = _page(source, quote)
             proof = {'affirmation': _safe(claim),
-                     'citation': _safe(quote[:400]), 'page': page}
+                     'citation': _safe(quote), 'page': page}
             if field == 'limites':
                 target = entry.get('cible')
                 hint = entry.get('indice_cible')
