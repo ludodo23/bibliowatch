@@ -89,3 +89,18 @@ Avec les profils BW-006 et BW-007 installés, remplacer la consigne par
 `bw006` et le profil d’extraction par `bw007-v7`. Pour isoler l’effet de
 chaque réglage, ne changer qu’un paramètre à la fois. La trace contient
 les deux choix et les extraits du PDF. Garder ces fichiers locaux.
+
+## Référentiel scientifique BW-003
+
+`corpus/bw003/reference.yaml` contient des reformulations des faits relevés
+dans les deux PDF publics, leurs empreintes et les résultats historiques
+disponibles. Numérotation physique depuis 1. Conserver les fichiers hors
+Git sous `data/bw003/les.pdf` et `data/bw003/rans.pdf`. Lancer
+`python -m bibliowatch.reference data/bw003`. En cas de divergence, vérifier
+la version du document avant de modifier la référence.
+
+Les tests déterministes emploient du texte fictif. La revue sémantique
+reste à faire par un lecteur humain sur les pages indiquées. Pour chaque
+fait, relever accord, contradiction ou information insuffisante, et vérifier
+séparément la cible des limitations. Les scores subjectifs et les réponses
+d’origine indisponibles ne sont pas reconstitués.

@@ -1,0 +1,40 @@
+version: 1
+review: pending_human
+documents:
+  les:
+    doi: 10.1017/jfm.2026.12342
+    access: open_full_text
+    pages: 35
+    sha256: 53c3dcdf6d8c5eaf7cfd8a53a714c119add71945cfa2b22e30383cb224ec4744
+    expected:
+      - {page: 3, fact: "SPIDER intervient dans l’inférence de la loi de fermeture."}
+      - {page: 22, fact: "Le test a posteriori distingue NGMR de NGM4 pour le transfert inverse."}
+      - {page: 22, fact: "La comparaison avec RANS est structurelle."}
+      - {page: 25, fact: "Le traitement du forçage sous la taille du filtre limite tous les modèles comparés."}
+    forbidden:
+      - "Attribuer à SPIDER les difficultés des modèles antérieurs."
+      - "Présenter une ressemblance RANS comme validation ou comme défaut du modèle."
+  rans:
+    doi: 10.48550/arxiv.2612.10832
+    access: open_preprint_v1
+    pages: 44
+    sha256: 88c655d5f79edb58070b8f913057846dc0f80c80eb32e0e097228dd86d78052e
+    expected:
+      - {page: 21, fact: "Entraînement sur une géométrie de colline périodique et évaluation sur cinq."}
+      - {page: 22, fact: "Évaluation avec simpleFoam sous OpenFOAM sur 120 × 130 cellules."}
+      - {page: 22, fact: "Premier y+ au plus 1,6 et moyenne au plus 0,8."}
+      - {page: 30, fact: "La correction symbolique positive ne réduit pas directement le terme de production."}
+    forbidden:
+      - "Affirmer que les écoulements séparés ne sont pas étudiés."
+      - "Présenter les cinq cas comme des géométries d’entraînement."
+historical:
+  source: "Tickets #83, #85 et #86"
+  target_output_tokens: 2048
+  rans_successes_out_of_three: {3000: 3, 5000: 3, 7500: 3}
+  failures_reported: 3
+  failure_budget_reported: 10000
+  failure_budget_confirmed: false
+  errors: [invalid_json, unstructured_entry]
+  token_usage: incomplete
+  raw_responses: unavailable
+  subjective_scores: unavailable
