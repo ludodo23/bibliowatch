@@ -19,3 +19,6 @@ testpaths = ['tests']
 [tool.pdm.scripts]
 test = 'pytest'
 coverage = 'pytest --cov=bibliowatch --cov-branch --cov-report=term-missing'
+
+[tool.setuptools.package-data]
+bibliowatch = ["resources/skills/*/SKILL.md", "resources/skills/*/templates/*.txt"]

@@ -1,0 +1,1 @@
+Un résumé court ou l’absence de résultats détaillés ne suffisent pas à diminuer le score thématique ; ne juge pas la qualité scientifique. Retourne uniquement un JSON avec score entier 0 à 100 et reason court. Si exclusion certaine, score 0.

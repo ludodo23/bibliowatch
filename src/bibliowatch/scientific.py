@@ -6,90 +6,14 @@ de son interprétation scientifique.
 import json
 import re
 
-ANALYSIS_INSTRUCTION = (
-    "Tu analyses une publication CFD/PIML à partir d'extraits PDF partiels et paginés. "
-    "Réponds uniquement en JSON français selon le format "
-    '{"objectif": [], "methode": [], "resultats": [], "limites": [], "pistes": []}. '
-    'Pour objectif, methode et resultats, chaque fait est un objet '
-    '{"affirmation": "phrase courte", "passage_id": "P1"}. '
-    'Pour limites, chaque fait doit en plus contenir "cible" (une des valeurs '
-    '"modele", "comparateurs", "protocole") et "indice_cible" (un bout de texte '
-    'LITTÉRAL du même passage, 8 caractères minimum, nommant le sujet concerné). '
-    'PISTES : toujours une liste de chaînes JSON, par exemple '
-    '["Explorer le transfert vers RANS."], jamais une liste d\'objets. '
-    "N'utilise que les identifiants P... présents et dont le passage JUSTIFIE "
-    "directement la phrase. Une référence de passage ne dispense pas de "
-    "vérifier le sens de ce passage. Ne copie pas les extraits. "
-    "OBJECTIF : la contribution spécifique des auteurs, PAS une définition "
-    "générale de LES/RANS. METHODE : données, modèles, inférence et validation "
-    "réellement décrits ; ne laisse vide que si l'extrait est insuffisant. "
-    "RESULTATS : lorsque les passages le permettent, rapporter d'abord la "
-    "contribution évaluée et les comparaisons de performance : référence, "
-    "cas d'essai, métrique et direction du résultat. Si seul un constat "
-    "structurel est disponible, le décrire comme tel, sans inventer de gain. "
-    "Limiter chaque affirmation au périmètre réellement évalué ; pas de "
-    "chiffres inventés. Distinguer une amélioration LES démontrée d'une "
-    "ressemblance structurelle avec RANS : cette ressemblance ne constitue "
-    "pas une validation RANS ni une amélioration en CFD pariétale. "
-    "LIMITES : n'en proposer que si une faiblesse, une restriction ou "
-    "une réserve est réellement formulée dans le passage. Il ne suffit pas "
-    "qu'un passage décrive une comparaison, un benchmark ou une différence. "
-    "Pour chaque limite, désigner son sujet dans indice_cible : un fragment "
-    "exact du texte fourni. cible=modele UNIQUEMENT quand la citation "
-    "attribue explicitement la limite au nouveau modèle ; "
-    "cible=comparateurs pour les autres modèles ; "
-    "cible=protocole pour une restriction de l'évaluation. "
-    "Exemple : une difficulté générale de backscatter pour les modèles LES "
-    "ne démontre pas une défaillance propre du nouveau modèle. "
-    "Une comparaison avec sept architectures n'est pas automatiquement une "
-    "limite, pas plus qu'une liste de benchmarks ne prouve l'absence de "
-    "validation RANS. Si la cible ou la limitation est ambiguë, retourne "
-    "limites=[] : abstention préférable à une attribution inventée. "
-    "L'absence d'une information dans les extraits n'est pas une limitation "
-    "documentée de l'étude complète. "
-    "PISTES : séparer strictement hypothèses LES vers "
-    "RANS/paroi des résultats démontrés, sans répéter une méthode déjà réalisée. "
-    "Utilise la terminologie LES, contraintes sous-maille, DNS, a priori, "
-    "a posteriori, RANS sans traductions approximatives. "
-    "Ne fabrique ni citation, ni page, ni niveau de preuve clinique."
-)
-BW006_ANALYSIS_INSTRUCTION = ANALYSIS_INSTRUCTION + (
-    " GRILLE BW006 : avant de répondre, parcourir tous les passages et inventorier "
-    "les faits distincts disponibles pour chaque rubrique. Ne pas se limiter à un "
-    "fait par rubrique. Ne pas imposer de quota si les preuves manquent. "
-    "METHODE : rechercher explicitement famille de fermeture, terme corrigé, "
-    "données, variables d'entrée, géométries d'entraînement et de validation, "
-    "Reynolds, solveur, maillage, y+, contraintes physiques et méthode d'inférence. "
-    "RESULTATS : distinguer chaque modèle et son comparateur, validation a priori "
-    "et a posteriori, grandeur prédite et terme corrigé. Restituer les valeurs "
-    "numériques disponibles avec leur signification et leur périmètre. "
-    "LIMITES : vérifier que le passage démontre la faiblesse du sujet nommé ; "
-    "une équation isolée ou une difficulté générale ne suffit pas. Ne pas "
-    "transformer une baisse de précision en absence de gain sans preuve. "
-    "Si aucune limite n'est étayée, laisser la liste vide. "
-    "Avant émission, vérifier chaque affirmation contre son passage exact, "
-    "supprimer les doublons et les affirmations non étayées. Conserver les "
-    "termes scientifiques usuels : énergie cinétique turbulente (TKE), "
-    "extraction symbolique, simulation des grandes échelles (LES), "
-    "contraintes sous-maille (SGS), gradients adjoints. "
-    "Respecter strictement les types JSON demandés ; aucun commentaire hors JSON."
-)
+from .methods import instruction, BUILTINS
+from .skills import SkillLoader
 
-ANALYSIS_PROMPTS = {
-    'baseline': ANALYSIS_INSTRUCTION,
-    'bw006': BW006_ANALYSIS_INSTRUCTION,
-}
-
-DIGEST_INSTRUCTION = (
-    "Compare uniquement les informations vérifiées des fiches fournies, "
-    "sans extrapoler au-delà des extraits. JSON uniquement, sans Markdown : "
-    'clés "convergences", "divergences", "limites", "pistes" ; '
-    "chaque clé est une liste d'objets "
-    '{"affirmation": "phrase concise", "articles": ["identifiant de fiche"]}. '
-    "Cite uniquement les identifiants exactement fournis, au moins un. "
-    "Les pistes sont des hypothèses et non des résultats démontrés. "
-    "N'invente aucun chiffre, référence ni absence de données."
-)
+ANALYSIS_INSTRUCTION = instruction('article-analysis')
+BW006_ANALYSIS_INSTRUCTION = ANALYSIS_INSTRUCTION + ' ' + SkillLoader(BUILTINS).load(
+    'scientific-article-analysis').resources['bw006'].strip()
+ANALYSIS_PROMPTS = {'baseline': ANALYSIS_INSTRUCTION, 'bw006': BW006_ANALYSIS_INSTRUCTION}
+DIGEST_INSTRUCTION = instruction('weekly-review')
 ANALYSIS_FIELDS = ('objectif', 'methode', 'resultats', 'limites')
 DIGEST_FIELDS = ('convergences', 'divergences', 'limites', 'pistes')
 LIMIT_TARGETS = ('modele', 'comparateurs', 'protocole')
