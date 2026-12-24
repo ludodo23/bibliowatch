@@ -5,6 +5,7 @@ import json,re,traceback,os,hashlib
 from filelock import FileLock
 from .core import connect,now,dedup,write_note
 from .sources import SOURCES
+from .provenance import methods, snapshot
 from .services import LLM,Zotero,fetch_pdf,ZoteroWriteError,LLMQuotaError
 from .scientific import (ANALYSIS_INSTRUCTION, DIGEST_INSTRUCTION, source_passages, verified_analysis,
                          render_article, parse_digest, render_digest)
@@ -89,9 +90,12 @@ def resume_digests(root, cfg):
                 return 'success'
             llm = LLM(cfg['max_llm_calls_per_run'])
             if cfg.get('llm'): llm.configure(cfg['llm'])
+            llm.methods, versions = methods(root)
             failures = 0
             for row in pending:
                 try:
+                    topic = next((t for t in cfg['topics'] if t['id'] == row['topic']), {'id': row['topic']})
+                    snapshot(db, row['run_id'], topic, versions, 'resume')
                     _write_digest(db, root, cfg, llm, row['run_id'], row['topic'],
                                   row['topic_name'], json.loads(row['notes_json']))
                     db.execute('INSERT INTO events VALUES (?,?,?)',
@@ -182,8 +186,10 @@ def sync_pdfs(root, cfg):
 def run(root,cfg,dry=False):
     root=Path(root); data=root/'data'; data.mkdir(exist_ok=True)
     with FileLock(str(data/'run.lock'),timeout=0):
+        prompts, versions = methods(root)
         db=connect(data/'watch.db'); llm=LLM(cfg['max_llm_calls_per_run']); zot=None if dry else Zotero()
         if cfg.get('llm'): llm.configure(cfg['llm'])
+        llm.methods = prompts
         if not dry and 'zotero' in cfg: zot.configure(cfg['zotero'])
         rid=db.execute('INSERT INTO runs(started,status) VALUES (?,?)',(now(),'running')).lastrowid; db.commit(); errors=[]
         def event(msg):
@@ -212,6 +218,7 @@ def run(root,cfg,dry=False):
                     if path.is_file(): attach_cached(row['id'],row['zotero_key'],path)
             for t in cfg['topics']:
                 if not t.get('enabled',True): continue
+                manifest = snapshot(db, rid, t, versions, 'dry-run' if dry else 'run')
                 event(f'{t["id"]}: recherche bibliographique')
                 llm.profile = t.get('profile_context')
                 candidates=[]; start=(date.today()-timedelta(days=cfg['lookback_days'])).isoformat()
@@ -258,7 +265,7 @@ def run(root,cfg,dry=False):
                         if old['analysis'] and old['basis']==basis:
                             try:
                                 cached=json.loads(old['analysis'])
-                                if not isinstance(cached,dict) or cached.get('schema')!=6 or cached.get('source_hash')!=source_hash:
+                                if not isinstance(cached,dict) or cached.get('provenance') != manifest or cached.get('schema')!=6 or cached.get('source_hash')!=source_hash:
                                     cached=None
                             except (ValueError,TypeError):
                                 cached=None
@@ -274,6 +281,7 @@ def run(root,cfg,dry=False):
                             cached={'schema':6,'source_hash':source_hash,'verified':verified}
                         else:
                             verified=cached['verified']
+                        cached['provenance'] = manifest
                         analysis=json.dumps(cached,ensure_ascii=False)
                         db.execute('UPDATE papers SET analysis=?,basis=? WHERE id=?',(analysis,basis,p.key)); db.commit()
                         name='BW Article '+p.key; pages=root/cfg['logseq_pages']
