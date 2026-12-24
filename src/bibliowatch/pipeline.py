@@ -89,6 +89,7 @@ def resume_digests(root, cfg):
             if not pending:
                 return 'success'
             llm = LLM(cfg['max_llm_calls_per_run'])
+            llm.diagnostics_dir = root / 'data/llm'
             if cfg.get('llm'): llm.configure(cfg['llm'])
             llm.methods, versions = methods(root)
             failures = 0
@@ -188,6 +189,7 @@ def run(root,cfg,dry=False):
     with FileLock(str(data/'run.lock'),timeout=0):
         prompts, versions = methods(root)
         db=connect(data/'watch.db'); llm=LLM(cfg['max_llm_calls_per_run']); zot=None if dry else Zotero()
+        llm.diagnostics_dir = root / 'data/llm'
         if cfg.get('llm'): llm.configure(cfg['llm'])
         llm.methods = prompts
         if not dry and 'zotero' in cfg: zot.configure(cfg['zotero'])

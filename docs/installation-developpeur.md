@@ -85,3 +85,16 @@ sous le plafond `max_text_chars`. V4 à V7 proposent l’index complet avec
 voisines. Les fichiers JSON horodatés de `output/extraction` conservent
 les empreintes du PDF et du texte, les pages et les extraits. Les garder
 localement car l’index peut contenir tout le texte de l’article.
+
+## Diagnostic LLM
+
+Chaque tentative du client compatible OpenAI écrit sous `data/llm` son
+identifiant, le numéro d’appel, le modèle, les options, la durée, la fin
+et les tokens disponibles. Une réponse tronquée est refusée. Les catégories
+JSON, schéma et preuve décrivent la réponse avant récupération éventuelle.
+Un usage nul peut indiquer des métriques non fournies.
+Les entrées et sorties restent exclues sauf activation explicite de
+`BIBLIOWATCH_CAPTURE_LLM=1`. Le masquage des secrets d’environnement et
+des jetons courants ne garantit pas l’anonymisation des documents.
+Garder ce dossier privé. À la prochaine écriture, les fichiers de capture
+de plus de sept jours et les diagnostics de plus de trente jours sont purgés.

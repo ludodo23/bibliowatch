@@ -52,6 +52,7 @@ def reanalyze(root, cfg, paper_id, output_dir=None, *, extraction_profile='basel
         (folder / f'{paper_id}-{stamp}-passages.json').write_text(
             json.dumps(trace, ensure_ascii=False, indent=2), encoding='utf-8')
     llm = LLM(cfg['max_llm_calls_per_run'])
+    llm.diagnostics_dir = root / 'data/llm'
     if cfg.get('llm'):
         llm.configure(cfg['llm'])
     raw = llm.ask(
