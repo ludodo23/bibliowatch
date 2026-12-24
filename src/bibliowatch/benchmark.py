@@ -92,15 +92,15 @@ def save_report(folder, report):
     (folder / 'rapport.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')
 
 
-def run(args, session):
+def run(args, session, *, destination=None, alias=None):
     with args.pdf.open('rb') as pdf:
         pdf_hash = hashlib.file_digest(pdf, 'sha256').hexdigest()
     model_hash = local_model(session, args.model)
-    folder = Path('output/benchmark') / datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S-%f')
+    folder = destination or Path('output/benchmark') / datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S-%f')
     folder.mkdir(parents=True)
     print(folder, flush=True)
     instruction = ANALYSIS_PROMPTS[args.analysis_prompt]
-    report = dict(analysis_prompt=args.analysis_prompt, model=args.model, model_digest=model_hash, pdf_sha256=pdf_hash,
+    report = dict(analysis_prompt=args.analysis_prompt, model=alias or args.model, model_digest=model_hash, pdf_sha256=pdf_hash,
                   profile=args.profile, options=OPTIONS, prompt_sha256=digest(instruction),
                   budgets=args.budgets, repeats=args.repeat, trials=[])
     for budget in args.budgets:

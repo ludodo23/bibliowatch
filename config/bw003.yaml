@@ -1,0 +1,12 @@
+model: qwen2.5:7b
+alias: local-7b
+profile: baseline
+analysis_prompt: baseline
+repeat: 3
+cases:
+  - pdf: ../data/bw003/rans.pdf
+    sha256: 88c655d5f79edb58070b8f913057846dc0f80c80eb32e0e097228dd86d78052e
+    budgets: [3000, 5000, 7500, 10000]
+  - pdf: ../data/bw003/les.pdf
+    sha256: 53c3dcdf6d8c5eaf7cfd8a53a714c119add71945cfa2b22e30383cb224ec4744
+    budgets: [10000]
