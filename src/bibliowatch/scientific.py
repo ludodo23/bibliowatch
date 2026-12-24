@@ -37,7 +37,8 @@ def _parse(raw, fields, *, partial=False):
         raw = re.sub(r'^' + re.escape(fence) + r'(?:json)?\s*', '', raw, flags=re.I)
         raw = re.sub(r'\s*' + re.escape(fence) + r'$', '', raw)
     try:
-        obj = json.loads(raw)
+        from .contracts import strict_object
+        obj = json.loads(raw, object_pairs_hook=strict_object)
     except json.JSONDecodeError as error:
         raise ValueError('Réponse LLM scientifique : JSON invalide') from error
     if not isinstance(obj, dict):
@@ -51,6 +52,8 @@ def _parse(raw, fields, *, partial=False):
             keys = ', '.join(sorted(str(key)[:40] for key in obj)[:10])
             raise ValueError('Réponse LLM scientifique : aucune rubrique reconnue '
                              f'(clés reçues : {keys or "aucune"})')
+        if obj.keys() - set(fields):
+            raise ValueError('Analyse : rubrique inattendue')
         bad = []
         normalized = {}
         for field in fields:
@@ -134,10 +137,25 @@ def verified_analysis(raw, source, passages=None):
     seulement si aucun catalogue de passages n'est fourni.
     """
     obj = _parse(raw, (*ANALYSIS_FIELDS, 'pistes'), partial=True)
+    from .contracts import ArticleAnalysis, Limitation, validate
+    # Compatibilité V1 : compter les hypothèses et cibles mal typées,
+    # sans les intégrer au contrat strict ni perdre les faits valides.
+    valid_limits = []
+    for entry in obj['limites']:
+        try:
+            Limitation.model_validate(entry)
+        except ValueError:
+            continue
+        valid_limits.append(entry)
+    valid_ideas = [x for x in obj['pistes'] if isinstance(x, str) and x.strip()]
+    validate(ArticleAnalysis, {**obj, 'limites': valid_limits, 'pistes': valid_ideas},
+             'Analyse : schéma invalide')
+    invalid_limits = len(obj['limites']) - len(valid_limits)
+    obj['limites'] = valid_limits
     result = {field: [] for field in (*ANALYSIS_FIELDS, 'pistes')}
     catalog = {item['id']: item for item in passages} if passages is not None else None
     rejected = 0
-    rejected_targets = 0
+    rejected_targets = invalid_limits
     for field in ANALYSIS_FIELDS:
         for entry in obj[field]:
             if not isinstance(entry, dict):
@@ -251,6 +269,8 @@ def render_article(title, doi, zotero_key, basis, record):
 
 def parse_digest(raw, notes):
     obj = _parse(raw, DIGEST_FIELDS)
+    from .contracts import WeeklyReview, validate
+    validate(WeeklyReview, obj, 'Synthèse : schéma ou identifiant invalide')
     available = {note['id'] for note in notes}
     data = {field: [] for field in DIGEST_FIELDS}
     for field in DIGEST_FIELDS:
