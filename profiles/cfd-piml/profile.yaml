@@ -1,0 +1,13 @@
+name: cfd-piml
+version: "1.1.0"
+scope: "Fermetures turbulentes informées par la physique et CFD de paroi."
+terminology:
+  - "Distinguer validation RANS, LES et référence DNS."
+  - "Préciser loi de paroi, y+, maillage et nombre de Reynolds si documentés."
+benchmarks: [channel flow, periodic hills, backward-facing step]
+queries: [physics informed turbulence closure RANS, machine learning wall model mesh CFD]
+inclusion: [validation quantitative en CFD, correction de fermeture]
+exclusion: [applications sans mécanique des fluides]
+synthesis:
+  - "Comparer les cas, maillages, références et métriques à protocole comparable."
+  - "Séparer résultats établis, informations inconnues et hypothèses de transfert."

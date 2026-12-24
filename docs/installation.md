@@ -98,3 +98,14 @@ Si le serveur fournit `Retry-After` en secondes, la veille attend la durée
 indiquée jusqu’à dix secondes. Au-delà, ou si le délai est illisible ou
 donné sous forme de date, la veille passe à la suite et consigne l’échec.
 Cette règle concerne uniquement les requêtes de recherche bibliographique.
+
+## Profils de veille
+
+Ajouter `profile: cfd-piml` dans un thème de `config/settings.yaml` puis
+exécuter `bibliowatch check-config`. Le profil livré dans
+`profiles/cfd-piml/profile.yaml` définit le périmètre, le vocabulaire,
+les cas de référence et les critères de synthèse. Copier son dossier et
+adapter son nom et sa version pour créer une autre discipline.
+Les listes du thème remplacent les valeurs par défaut de recherche et de
+filtrage. Le contexte complet est transmis pour le score, l’analyse et la
+synthèse du thème. Les thèmes sans profil restent inchangés.

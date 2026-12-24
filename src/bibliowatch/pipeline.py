@@ -20,6 +20,7 @@ def compact_digest_notes(notes, max_chars=12000):
 
 def _write_digest(db, root, cfg, llm, run_id, topic_id, topic_name, notes):
     """La tâche demeure dans SQLite si l'appel LLM ou l'écriture échoue."""
+    llm.profile = next((t.get('profile_context') for t in cfg['topics'] if t['id'] == topic_id), None)
     structured = parse_digest(
         llm.ask(DIGEST_INSTRUCTION, compact_digest_notes(notes)), notes
     ) if len(notes) > 1 else None
@@ -212,6 +213,7 @@ def run(root,cfg,dry=False):
             for t in cfg['topics']:
                 if not t.get('enabled',True): continue
                 event(f'{t["id"]}: recherche bibliographique')
+                llm.profile = t.get('profile_context')
                 candidates=[]; start=(date.today()-timedelta(days=cfg['lookback_days'])).isoformat()
                 for source in t['sources']:
                     for query in t['queries']:
@@ -249,6 +251,9 @@ def run(root,cfg,dry=False):
                             except Exception as e: errors.append(type(e).__name__); event(f'PDF {p.key}: upload échoué ({type(e).__name__}); fichier conservé localement'); traceback.print_tb(e.__traceback__)
                         old=db.execute('SELECT analysis,basis FROM papers WHERE id=?',(p.key,)).fetchone()
                         source_hash=hashlib.sha256(text.encode('utf-8')).hexdigest()
+                        if llm.profile:
+                            context = json.dumps(llm.profile, sort_keys=True)
+                            source_hash = hashlib.sha256((source_hash + context).encode()).hexdigest()
                         cached=None
                         if old['analysis'] and old['basis']==basis:
                             try:
