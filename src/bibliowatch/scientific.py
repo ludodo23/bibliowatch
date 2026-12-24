@@ -229,6 +229,10 @@ def render_article(title, doi, zotero_key, basis, record):
              f'- **Source** : {_safe(basis)}', f'- **Prudence** : {_notice(basis)}',
              '- **Provenance** : références de passages retrouvées dans le texte fourni ; '
              'leur interprétation scientifique reste à vérifier.']
+    if record.get('status') == 'partial':
+        lines.append('- **Réponse partielle à relire** : ' + ', '.join(record['recovery_reasons']))
+    if record.get('retried'):
+        lines.append('- **Format** : seconde tentative nécessaire.')
     for field in ('objectif', 'methode', 'resultats'):
         lines.append(f'- **{LABELS[field]}**')
         if not record[field]:

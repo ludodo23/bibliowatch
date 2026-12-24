@@ -49,6 +49,16 @@ print(skill.schemas["decision"]["required"])
 print(list(loader.load_all()))
 ```
 
+## Sorties malformées
+
+`LLM_RESPONSE_FORMAT` accepte `auto` (réglages existants), `text`,
+`json_object` ou `json_schema` si le serveur déclare cette capacité et que
+les contrats sont installés. Aucun sondage payant. Si le serveur refuse explicitement le format, le client mémorise ce refus et peut réessayer en texte dans la limite des appels. Une virgule finale peut
+être retirée hors chaîne. Les faits récupérés portent une mention de
+réponse partielle avec motifs. La veille peut réessayer une seule fois
+une analyse de structure invalide dans le plafond configuré. Une absence
+de preuve ne déclenche pas de nouvel appel. La réanalyse reste à un appel.
+
 ## Format et erreurs
 
 - Le nom correspond au dossier. Utiliser des lettres minuscules ASCII et
