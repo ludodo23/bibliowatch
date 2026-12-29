@@ -3,8 +3,7 @@ name: Tests Python
 on:
   pull_request:
     branches: [main]
-  push:
-    branches: [main]
+    types: [closed]
   workflow_dispatch:
 
 permissions:
@@ -17,6 +16,7 @@ concurrency:
 jobs:
   tests:
     name: Python 3.11 / ${{ matrix.os }}
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -45,6 +45,7 @@ jobs:
 
   install-pip:
     name: Installation pip / ${{ matrix.os }}
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false

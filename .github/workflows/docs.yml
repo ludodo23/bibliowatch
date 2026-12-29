@@ -3,8 +3,7 @@ name: Documentation
 on:
   pull_request:
     branches: [main]
-  push:
-    branches: [main]
+    types: [closed]
   workflow_dispatch:
 
 permissions:
@@ -16,6 +15,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,13 +27,13 @@ jobs:
       - name: Vérifier les pages et les liens
         run: python -m mkdocs build --strict
       - name: Préparer le site pour GitHub Pages
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
         uses: actions/upload-pages-artifact@v3
         with:
           path: ./site
 
   deploy:
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
     needs: build
     runs-on: ubuntu-latest
     environment:
