@@ -73,9 +73,14 @@ def request(llm, messages, options, task, data, attempt):
                   logical_call=llm.calls, finish_reason=None, category='provider',
                   tokens_per_minute=llm.tokens_per_minute, min_interval=llm.min_interval_seconds)
     content = ''
+    budget = getattr(llm, 'budget', None)
+    if budget:
+        estimate = budget.reserve(record['call_id'], record['model'], options['max_completion_tokens'])
     try:
         response = llm.client.chat.completions.create(model=llm.model, messages=messages, **options)
         llm._record_usage(response)
+        if budget:
+            budget.settle(record['call_id'], estimate, getattr(response, 'usage', None))
         choice = response.choices[0]
         reason = getattr(choice, 'finish_reason', None)
         if isinstance(reason, str):
@@ -94,6 +99,8 @@ def request(llm, messages, options, task, data, attempt):
         status = getattr(exc, 'status_code', None)
         if isinstance(status, int):
             record['http_status'] = status
+        if budget and status in (400, 429):
+            budget.cancel(record['call_id'])
         if status == 429:
             record['category'] = 'rate_limit'
         raise

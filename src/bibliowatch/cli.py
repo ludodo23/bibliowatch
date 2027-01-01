@@ -4,6 +4,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from .configuration import load_config, ConfigurationError
 from .pipeline import run, resume_digests, sync_pdfs
+from .budget import BudgetError
 from .reanalysis import reanalyze
 from .local_inventory import list_local_pdfs
 
@@ -105,7 +106,7 @@ def main():
             if args.trace_passages:
                 options['trace_passages'] = True
             destination, usage = reanalyze(root, cfg, args.paper_id, args.output_dir, **options)
-        except (ValueError, FileNotFoundError) as exc:
+        except (ValueError, FileNotFoundError, BudgetError) as exc:
             print(f'Réanalyse impossible : {exc}', file=sys.stderr)
             return 1
         print(f'Réanalyse enregistrée : {destination}', flush=True)

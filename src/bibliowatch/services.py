@@ -1,6 +1,7 @@
 import os,json,requests,tempfile,re,shutil
 from pathlib import Path
 from .methods import instruction
+from .budget import Budget
 from .core import normalize_doi
 from .naming import DEFAULT_TEMPLATE, render_filename, naming_settings
 
@@ -88,6 +89,8 @@ class LLM:
 
     def configure(self, config):
         """Options validées au préalable par configuration.validate_config."""
+        self.budget = (Budget(config['budget'], self.model, getattr(self, 'diagnostics_dir', 'data/llm'))
+                       if 'budget' in config else None)
         self.min_interval_seconds = config.get('min_interval_seconds', self.min_interval_seconds)
         self.tokens_per_minute = config.get('tokens_per_minute', self.tokens_per_minute)
         self.score_max_tokens = config.get('score_max_tokens', self.score_max_tokens)

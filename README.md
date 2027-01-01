@@ -106,6 +106,45 @@ La sortie du LLM pour les fiches est désormais une structure JSON contrôlée p
 
 La validation de la présence d'une citation **n'est pas une validation scientifique** de l'interprétation. Relire le PDF reste nécessaire. Voir le [guide d'exploitation](docs/exploitation.md#qualite-scientifique-provenance-et-notes-logseq). Les anciennes notes sont préservées.
 
+## Plafonner le coût estimé des appels LLM
+
+Optionnel dans la section `llm` de `config/settings.yaml`. Exemple fictif à adapter au modèle
+exact indiqué par `LLM_MODEL` et aux tarifs maximaux en USD par million de tokens.
+
+```yaml
+llm:
+  score_max_tokens: 640
+  analysis_max_tokens: 4096
+  budget:
+    run_usd: 1
+    month_usd: 10
+    models:
+      modele-exemple:
+        context_tokens: 32768
+        input_usd: 1
+        output_usd: 3
+```
+
+Un seul des deux plafonds suffit. Zéro bloque toute réservation payante. Chaque commande
+(`run`, y compris `--dry-run`, `resume` ou `reanalyze`) a son propre plafond d'exécution.
+Le plafond mensuel est partagé dans le même dossier de données, tous modèles confondus,
+selon le mois UTC de départ de chaque tentative. Un tarif absent, un registre inaccessible
+ou un solde insuffisant arrêtent les appels avec un message et un code de sortie non nul.
+
+Avant chaque tentative, BiblioWatch réserve une entrée à pleine capacité (`context_tokens`)
+et le maximum de sortie de l'étape. Un appel court peut donc être refusé en fin de budget.
+Une réponse avec consommation connue libère le surplus, même si le JSON est inutilisable.
+Le raisonnement déjà inclus dans la sortie ne compte qu'une fois. Les refus HTTP 400 et 429
+libèrent la réserve. Un délai dépassé, un arrêt brutal ou une consommation inconnue la
+maintiennent. La vue globale affiche ces réserves et les coûts par modèle et exécution.
+
+Le registre local `data/llm-budget.sqlite3` conserve les montants estimés à la date de l'appel,
+sans texte ni clé API. Conservez-le lors des reprises. Retirer `llm.budget` désactive le suivi
+et les plafonds sans effacer l'historique. Les appels hors suivi ne sont pas comptés.
+L'estimation suppose des bornes correctes et un tarif au token. Si le service dépasse la
+réserve, le coût observé est enregistré et le traitement s'arrête après cet appel.
+Pour un plafond de facturation strict, utilisez aussi celui du fournisseur.
+
 ## Rattacher les PDF Zotero en attente sans nouvel appel LLM
 
 Si Zotero Desktop était fermé pendant la veille, ouvrir Zotero puis lancer `bibliowatch sync-pdfs` pour rattacher les PDF déjà présents dans `data/pdf`. La commande est dédiée aux attachements Zotero **locaux** et ne déclenche ni OpenAlex ni Groq ; elle peut être répétée sans créer de doublons. Sous Windows PowerShell, avec l'environnement de recette :

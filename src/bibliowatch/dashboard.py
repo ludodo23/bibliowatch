@@ -4,6 +4,7 @@ from bibliowatch.naming import DEFAULT_TEMPLATE, render_filename
 from pathlib import Path
 import streamlit as st
 from bibliowatch.core import connect
+from bibliowatch.budget import ledger, summary
 root = Path(sys.argv[1] if len(sys.argv) > 1 else '.').resolve()
 logo = root / 'assets/bibliowatch-logo.svg'
 favicon = root / 'assets/bibliowatch-favicon.svg'
@@ -23,6 +24,12 @@ if page=='Vue globale':
     for col,label,sql in zip(cols,['Articles uniques','Imports Zotero','Fiches analysées','Synthèses'],['SELECT count(*) FROM papers','SELECT count(*) FROM papers WHERE zotero_key IS NOT NULL','SELECT count(*) FROM papers WHERE analysis IS NOT NULL','SELECT count(*) FROM digests']): col.metric(label,db.execute(sql).fetchone()[0])
     if runs: st.write('Dernière exécution',runs[0]); st.dataframe(rows('SELECT status,count(*) AS nombre FROM decisions WHERE run_id=? GROUP BY status',(runs[0]['id'],)))
     else: st.info('Aucune exécution. Lancez bibliowatch run.')
+    costs = summary(ledger(root / 'data/llm'))
+    if costs:
+        st.subheader('Coût LLM estimé par exécution et modèle (mois UTC)')
+        if any(row['incertaines'] for row in costs):
+            st.warning('Appels en cours ou sans consommation connue : réserves incluses dans le total USD.')
+        st.dataframe(costs)
 elif page=='Articles':
     data=rows('SELECT d.*,p.payload,p.zotero_key,p.basis FROM decisions d JOIN papers p ON p.id=d.paper_id ORDER BY run_id DESC,score DESC'); st.dataframe([{**{k:v for k,v in r.items() if k!='payload'},'title':json.loads(r['payload'])['title']} for r in data])
 elif page=='Exécutions': st.dataframe(rows('SELECT * FROM runs ORDER BY id DESC')); st.dataframe(rows('SELECT * FROM events ORDER BY at DESC LIMIT 500'))
