@@ -6,6 +6,7 @@ from filelock import FileLock
 from .core import connect,now,dedup,write_note
 from .sources import SOURCES
 from .provenance import methods, snapshot
+from .budget import BudgetError
 from .services import LLM,Zotero,fetch_pdf,ZoteroWriteError,LLMQuotaError
 from .scientific import (ANALYSIS_INSTRUCTION, DIGEST_INSTRUCTION, source_passages, verified_analysis,
                          render_article, parse_digest, render_digest)
@@ -102,6 +103,9 @@ def resume_digests(root, cfg):
                     db.execute('INSERT INTO events VALUES (?,?,?)',
                                (row['run_id'], now(), 'Synthèse reprise avec succès'))
                     db.commit()
+                except BudgetError as error:
+                    print(str(error), flush=True)
+                    return 'partial'
                 except Exception as error:
                     failures += 1
                     db.execute('INSERT INTO events VALUES (?,?,?)',
@@ -234,6 +238,8 @@ def run(root,cfg,dry=False):
                     db.execute('INSERT OR IGNORE INTO papers(id,payload) VALUES (?,?)',(p.key,json.dumps(asdict(p),ensure_ascii=False)))
                     quota_hit=False
                     try: score,reason=llm.score(p,t); status='eligible' if score>=t['threshold'] else 'excluded'; ranked.append((score,p,reason)) if status=='eligible' else None
+                    except BudgetError:
+                        raise
                     except LLMQuotaError as e:
                         score,reason,status=0,type(e).__name__,'error'
                         errors.append(reason)
@@ -292,6 +298,8 @@ def run(root,cfg,dry=False):
                         write_note(pages,name,article_note)
                         notes.append({'id':name,'title':p.title,'doi':p.doi,'analysis':article_note,'basis':basis,'score':score})
                         db.execute("UPDATE decisions SET status='done' WHERE run_id=? AND topic=? AND paper_id=?",(rid,t['id'],p.key)); db.commit()
+                    except BudgetError:
+                        raise
                     except Exception as e:
                         detail = str(e) if isinstance(e,ZoteroWriteError) else type(e).__name__
                         traceback.print_tb(e.__traceback__)
@@ -304,6 +312,8 @@ def run(root,cfg,dry=False):
                     db.commit()
                     try:
                         _write_digest(db, root, cfg, llm, rid, t['id'], t['name'], notes)
+                    except BudgetError:
+                        raise
                     except Exception as error:
                         errors.append(type(error).__name__)
                         event(f'{t["id"]}: synthèse en attente ({type(error).__name__}); utiliser bibliowatch resume')
@@ -313,6 +323,10 @@ def run(root,cfg,dry=False):
                 event(f"LLM tokens: entrée={usage['prompt_tokens']}, sortie={usage['completion_tokens']}, "
                       f"raisonnement={usage['reasoning_tokens']}, total={usage['total_tokens']}")
             status='partial' if errors else ('dry-run' if dry else 'success')
+        except BudgetError as e:
+            status = 'partial'
+            errors.append(str(e))
+            event(str(e))
         except KeyboardInterrupt: status='interrupted'; raise
         except Exception as e: status='failed'; errors.append(type(e).__name__); raise
         finally:

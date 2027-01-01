@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import re
+import math
 
 import yaml
 
@@ -27,6 +28,11 @@ def _text(value, path):
     if not isinstance(value, str) or not value.strip():
         _fail(path, 'texte non vide attendu')
     return value
+
+
+def _amount(value, path):
+    if type(value) not in (int, float) or value < 0 or (type(value) is float and not math.isfinite(value)):
+        _fail(path, 'montant positif ou nul en USD attendu')
 
 
 def _number(value, path, *, minimum=0, maximum=None):
@@ -65,6 +71,25 @@ def validate_config(config):
         for key in ('score_max_tokens', 'analysis_max_tokens'):
             if key in llm:
                 _number(llm[key], f'llm.{key}', minimum=1, maximum=65536)
+        if 'budget' in llm:
+            budget = _mapping(llm['budget'], 'llm.budget')
+            for key in ('analysis_max_tokens', 'score_max_tokens'):
+                if key not in llm:
+                    _fail('llm.' + key, 'obligatoire avec un budget')
+            limits = {'run_usd', 'month_usd'} & budget.keys()
+            if not limits or budget.keys() - {'models', 'run_usd', 'month_usd'}:
+                _fail('llm.budget', 'models et plafond run_usd ou month_usd attendus')
+            models = _mapping(budget.get('models'), 'llm.budget.models')
+            if not models:
+                _fail('llm.budget.models', 'tarif manquant')
+            for model, rate in models.items():
+                path = 'llm.budget.models.' + _text(model, 'llm.budget.models')
+                _mapping(rate, path)
+                _number(rate.get('context_tokens'), path + '.context_tokens', minimum=1)
+                for key in ('input_usd', 'output_usd'):
+                    _amount(rate.get(key), path + '.' + key)
+            for key in limits:
+                _amount(budget[key], 'llm.budget.' + key)
         if 'tokens_per_minute' in llm:
             _number(llm['tokens_per_minute'], 'llm.tokens_per_minute',
                     minimum=0, maximum=10000000)

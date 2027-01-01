@@ -366,3 +366,18 @@ def test_zotero_rejection_then_rerun(tmp_path, monkeypatch, pipeline_config, cap
     out, err = capsys.readouterr()
     assert 'Invalid field' in dump
     assert 'PRIVATE_SENTINEL' not in dump + out + err
+
+
+def test_budget_stop_preserves_pending_digest(tmp_path, pipeline_config, fake_services, monkeypatch):
+    from bibliowatch.budget import BudgetError
+
+    llm, _ = fake_services
+    monkeypatch.setitem(pipeline.SOURCES, 'fake', lambda *args: [Paper('Article'), Paper('Autre')])
+    llm.score.return_value = (90, 'Pertinent')
+    llm.ask.side_effect = [scientific_answer(), scientific_answer(), BudgetError('Budget insuffisant')]
+    assert pipeline.run(tmp_path, pipeline_config) == 'partial'
+    llm.ask.side_effect = BudgetError('Budget insuffisant')
+    assert pipeline.resume_digests(tmp_path, pipeline_config) == 'partial'
+    with closing(connect(tmp_path / 'data/watch.db')) as db:
+        assert db.execute('SELECT status,error FROM runs').fetchone()[:] == ('partial', 'Budget insuffisant')
+        assert db.execute('SELECT count(*) FROM pending_digests').fetchone()[0] == 1
